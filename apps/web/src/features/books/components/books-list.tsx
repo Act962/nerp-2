@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 import type { BookExplorer, BookFolderRow } from "../hooks/use-book-explorer";
 import {
   useMoveBookFolder,
@@ -57,7 +58,7 @@ import { BooksGrid } from "./books-grid";
 import type { BookFilter } from "./books-screen";
 import { DeleteBookDialog } from "./delete-book-dialog";
 import { DeleteFolderDialog } from "./folders/delete-folder-dialog";
-import type { DragItem } from "./folders/drag-and-drop";
+import { type DragItem, dragSourceProps } from "./folders/drag-and-drop";
 import { FolderBreadcrumb } from "./folders/folder-breadcrumb";
 import { FolderCard } from "./folders/folder-card";
 import { FolderFormDialog } from "./folders/folder-form-dialog";
@@ -197,8 +198,12 @@ export function BooksList({
       );
       return;
     }
+    // Soltar a pasta nela mesma é só um arraste desistido: sem aviso.
     if (item.id === destinationId) return;
-    if (wouldCreateCycle(allFolders, item.id, destinationId)) return;
+    if (wouldCreateCycle(allFolders, item.id, destinationId)) {
+      toast.error("Não dá para mover a pasta para dentro dela mesma");
+      return;
+    }
     moveFolder.move({ id: item.id, parentId: destinationId }, destinationName);
   };
 
@@ -252,15 +257,17 @@ export function BooksList({
 
   const emptyMessage = filter
     ? `Nenhum book em "${FILTER_LABEL[filter]}".`
-    : mode === "search"
-      ? "Nenhum book encontrado."
-      : mode === "starred"
-        ? "Nenhum book com estrela. Use a ☆ na capa para marcar os importantes."
-        : explorer.currentFolderId
-          ? "Esta pasta não tem books. Arraste um book até ela ou use “Mover para…”."
-          : allBooks.length === 0
-            ? "Nenhum book criado ainda."
-            : "Todos os books estão em pastas.";
+    : hasExtraFilters
+      ? "Nenhum book com esses filtros aqui."
+      : mode === "search"
+        ? "Nenhum book encontrado."
+        : mode === "starred"
+          ? "Nenhum book com estrela. Use a ☆ na capa para marcar os importantes."
+          : explorer.currentFolderId
+            ? "Esta pasta não tem books. Arraste um book até ela ou use “Mover para…”."
+            : allBooks.length === 0
+              ? "Nenhum book criado ainda."
+              : "Todos os books estão em pastas.";
 
   const deletingParentName = deleting ? folderName(deleting.parentId) : "";
 
@@ -431,7 +438,7 @@ export function BooksList({
       )}
 
       {explorer.folders.length > 0 && (
-        <section className="space-y-2.5">
+        <section className="flex flex-col gap-2.5">
           <h3 className="font-medium text-muted-foreground text-sm">Pastas</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
             {explorer.folders.map((folder) => (
@@ -449,7 +456,7 @@ export function BooksList({
         </section>
       )}
 
-      <section className="space-y-2.5">
+      <section className="flex flex-col gap-2.5">
         {(explorer.folders.length > 0 || mode !== "folder") && (
           <h3 className="font-medium text-muted-foreground text-sm">
             {mode === "starred"
@@ -520,7 +527,14 @@ export function BooksList({
 
                     {!isLoading &&
                       books.map((book) => (
-                        <TableRow key={book.id}>
+                        <TableRow
+                          key={book.id}
+                          {...dragSourceProps(
+                            { kind: "book", id: book.id },
+                            book.name,
+                          )}
+                          className="cursor-grab active:cursor-grabbing"
+                        >
                           <TableCell>
                             <StarToggle
                               starred={book.starred}

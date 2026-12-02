@@ -9,10 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { CheckIcon, FolderPlusIcon, HomeIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { BookFolderRow } from "../../hooks/use-book-explorer";
 import { flattenTree, subtreeIds } from "../../lib/book-folders";
 import { FolderFormDialog } from "./folder-form-dialog";
@@ -39,9 +38,13 @@ export function MoveToDialog({
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
+  // Reinicia a seleção no próprio render em que o alvo muda — num efeito, o
+  // primeiro quadro mostraria o destino escolhido para o item anterior.
+  const [selectedFor, setSelectedFor] = useState<MoveTarget | null>(null);
+  if (target !== selectedFor) {
+    setSelectedFor(target);
     if (target) setSelected(target.folderId);
-  }, [target]);
+  }
 
   const blocked =
     target?.kind === "folder" ? subtreeIds(folders, target.id) : new Set();
@@ -94,7 +97,7 @@ export function MoveToDialog({
               Local atual: <strong>{currentName}</strong>
             </DialogDescription>
           </DialogHeader>
-          <ScrollArea className="max-h-80 rounded-md border p-1">
+          <div className="max-h-80 overflow-y-auto rounded-md border p-1">
             {row(
               null,
               <>
@@ -114,7 +117,7 @@ export function MoveToDialog({
                 blocked.has(folder.id),
               ),
             )}
-          </ScrollArea>
+          </div>
           <DialogFooter className="sm:justify-between">
             <Button
               type="button"

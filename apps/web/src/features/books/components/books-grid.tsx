@@ -85,7 +85,9 @@ export function BooksGrid({
               "absolute left-2 top-2 grid size-8 place-items-center rounded-full bg-black/55 text-white transition-opacity hover:bg-black/70 focus-visible:opacity-100",
               book.starred
                 ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100",
+                : // Sem hover (toque) a estrela fica sempre à vista, para não
+                  // ser um alvo invisível em cima da capa.
+                  "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100",
             )}
           />
 

@@ -794,11 +794,18 @@ export function useToggleBookStar() {
     );
   return useMutation(
     orpc.book.toggleStar.mutationOptions({
-      onMutate: ({ bookId, starred }) => setStar(bookId, starred),
+      // Uma recarga da lista já em voo (depois de mover, por exemplo) traria
+      // a estrela antiga por cima da otimista — cancela e recarrega no fim.
+      onMutate: async ({ bookId, starred }) => {
+        await queryClient.cancelQueries({ queryKey: listKey });
+        setStar(bookId, starred);
+      },
       onError: (error, { bookId, starred }) => {
         setStar(bookId, !starred);
         toast.error(error.message);
       },
+      onSettled: () =>
+        queryClient.invalidateQueries({ queryKey: orpc.book.list.key() }),
     }),
   );
 }

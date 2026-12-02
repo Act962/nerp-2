@@ -57,7 +57,8 @@ Arquivos principais:
 ### Qualidade de codigo
 
 - [x] **Teste da árvore** — `book-folders.test.ts` (caminho, descendentes, contagem, ciclo).
-- [ ] **Teste de integração multi-tenant** — `bookFolder.*` e `book.move` com duas orgs (molde: `tests/integration/supplier-list.test.ts`).
+- [x] **Teste de integração multi-tenant** — `tests/integration/book-folder.test.ts`: duas orgs; a A não lista, cria dentro, renomeia, move, exclui nem dá estrela em nada da B; ciclo barrado; excluir pasta sobe o conteúdo.
+- [x] **Mover pasta em transação** — `book-folder/move.ts` trava as pastas da org (`FOR UPDATE`) e checa o ciclo dentro da transação, para dois movimentos cruzados simultâneos não criarem ciclo.
 
 ---
 
