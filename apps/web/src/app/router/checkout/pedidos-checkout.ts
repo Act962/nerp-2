@@ -1,6 +1,11 @@
 import { base } from "@/app/middlewares/base";
 import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
 import {
+  quantidadeComUnidade,
+  quantidadeValida,
+  totalDaLinha,
+} from "@/features/storefront/lib/unidade";
+import {
   CatalogOperationMode,
   SaleOrigin,
   SaleStatus,
@@ -24,7 +29,9 @@ export const kitchenCheckout = base
         .array(
           z.object({
             id: z.string(),
-            quantity: z.number().int().positive(),
+            // Fração (meio quilo) só vale para produto vendido por peso — o
+            // servidor confere pela unidade cadastrada.
+            quantity: z.number().positive(),
           }),
         )
         .min(1),
@@ -82,6 +89,15 @@ export const kitchenCheckout = base
       });
     }
 
+    for (const inputProduct of input.products) {
+      const product = products.find((p) => p.id === inputProduct.id);
+      if (product && !quantidadeValida(inputProduct.quantity, product.unit)) {
+        throw errors.BAD_REQUEST({
+          message: `${product.name} não aceita ${quantidadeComUnidade(inputProduct.quantity, product.unit)}.`,
+        });
+      }
+    }
+
     const items = input.products.map((inputProduct) => {
       const product = products.find((p) => p.id === inputProduct.id)!;
       const unitPrice = Number(product.salePrice);
@@ -91,7 +107,7 @@ export const kitchenCheckout = base
         productName: product.name,
         quantity: inputProduct.quantity,
         unitPrice,
-        total: unitPrice * inputProduct.quantity,
+        total: totalDaLinha(unitPrice, inputProduct.quantity),
       };
     });
 

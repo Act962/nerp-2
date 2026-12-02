@@ -17,6 +17,7 @@ export const produtoDaVitrineSchema = z.object({
   name: z.string(),
   sku: z.string(),
   packQty: z.number().nullable(),
+  unit: z.string(),
   description: z.string().nullable(),
   slug: z.string(),
   minStock: z.number(),

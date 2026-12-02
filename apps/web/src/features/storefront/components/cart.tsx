@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  passoDaQuantidade,
+  quantidadeComUnidade,
+} from "@/features/storefront/lib/unidade";
 import { ArrowLeft, Trash2, Plus, Minus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -47,6 +51,7 @@ export function Cart({ subdomain }: CartProps) {
     id: item.id,
     name: item.name,
     packQty: item.packQty,
+    unit: item.unit,
     salePrice: item.salePrice,
     thumbnail: item.thumbnail,
     quantity: findAndConvertQuantity(item.id),
@@ -184,7 +189,7 @@ export function Cart({ subdomain }: CartProps) {
                           {item.name}
                         </h3>
                         <p className="text-sm text-muted-foreground mt-1">
-                          {item.quantity} Unidades
+                          {quantidadeComUnidade(item.quantity, item.unit)}
                           {quantidadeEmCaixas(item.quantity, item.packQty) &&
                             ` (= ${quantidadeEmCaixas(item.quantity, item.packQty)})`}
                         </p>
@@ -202,25 +207,33 @@ export function Cart({ subdomain }: CartProps) {
 
                         <div className="flex items-center gap-2">
                           <Button
-                            disabled={item.quantity === 1}
+                            disabled={
+                              item.quantity <= passoDaQuantidade(item.unit)
+                            }
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 sm:h-8 sm:w-8"
                             onClick={() =>
-                              handleUpdateQuantity(item.id, item.quantity - 1)
+                              handleUpdateQuantity(
+                                item.id,
+                                item.quantity - passoDaQuantidade(item.unit),
+                              )
                             }
                           >
                             <Minus className="size-3" />
                           </Button>
-                          <span className="w-8 text-center font-medium">
-                            {item.quantity}
+                          <span className="min-w-8 text-center font-medium">
+                            {item.quantity.toLocaleString("pt-BR")}
                           </span>
                           <Button
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 sm:h-8 sm:w-8 "
                             onClick={() =>
-                              handleUpdateQuantity(item.id, item.quantity + 1)
+                              handleUpdateQuantity(
+                                item.id,
+                                item.quantity + passoDaQuantidade(item.unit),
+                              )
                             }
                           >
                             <Plus className="size-3" />

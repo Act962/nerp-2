@@ -1,5 +1,6 @@
 "use client";
 
+import { quantidadeComUnidade } from "@/features/storefront/lib/unidade";
 import {
   ArrowLeft,
   Check,
@@ -328,7 +329,7 @@ export function AcompanharPedido({
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 text-sm">{item.nome}</span>
                 <span className="text-neutral-500 text-xs">
-                  {item.quantidade} un.
+                  {quantidadeComUnidade(item.quantidade, item.unidade)}
                 </span>
               </span>
               {!pedido.aguardandoValor && (

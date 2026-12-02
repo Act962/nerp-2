@@ -11,6 +11,7 @@ import { useCart } from "@/hooks/use-cart";
 import { constructUrl } from "@/hooks/use-construct-url";
 import { cn } from "@/lib/utils";
 import { currencyFormatter } from "@/utils/currency-formatter";
+import { sufixoDoPreco } from "@/features/storefront/lib/unidade";
 import { rotuloDaCaixa } from "@/features/storefront/lib/caixa";
 
 /**
@@ -27,6 +28,8 @@ interface ProductCardProps {
   codigo?: string | null;
   /** Unidades por caixa: vira "Caixa com 12 un." no card. */
   unidadesPorCaixa?: number | null;
+  /** Unidade de venda (`ProductUnit`): "KG" mostra "/kg" ao lado do preço. */
+  unidade?: string | null;
   slug: string;
   thumbnail: string;
   salePrice: number;
@@ -66,6 +69,7 @@ export function ProductCard({
   name,
   codigo,
   unidadesPorCaixa,
+  unidade,
   slug,
   thumbnail,
   salePrice,
@@ -226,6 +230,11 @@ export function ProductCard({
               )}
             >
               R$ {currencyFormatter(oferta ?? salePrice)}
+              {sufixoDoPreco(unidade) && (
+                <span className="ml-1 font-normal text-neutral-500 text-xs">
+                  {sufixoDoPreco(unidade)}
+                </span>
+              )}
             </span>
             {grande && oferta && (
               <span className="text-neutral-600 text-sm">

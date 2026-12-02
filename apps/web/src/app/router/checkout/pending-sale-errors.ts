@@ -13,7 +13,7 @@ type CheckoutErrors = {
  */
 export function toCheckoutError(error: unknown, errors: CheckoutErrors) {
   if (!(error instanceof PendingSaleError)) return error;
-  if (error.code === "CUSTOMER_REQUIRED") {
+  if (error.code === "CUSTOMER_REQUIRED" || error.code === "INVALID_QUANTITY") {
     return errors.BAD_REQUEST({ message: error.message });
   }
   return errors.NOT_FOUND({ message: error.message });

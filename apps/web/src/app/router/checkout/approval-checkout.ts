@@ -28,7 +28,9 @@ export const approvalCheckout = base
           .array(
             z.object({
               id: z.string(),
-              quantity: z.number().int().positive(),
+              // Fração (meio quilo) só vale para produto vendido por peso — o
+              // servidor confere pela unidade cadastrada.
+              quantity: z.number().positive(),
             }),
           )
           .min(1),

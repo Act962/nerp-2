@@ -1,5 +1,10 @@
 import { base } from "@/app/middlewares/base";
 import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
+import {
+  quantidadeComUnidade,
+  quantidadeValida,
+  totalDaLinha,
+} from "@/features/storefront/lib/unidade";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
 import { constructUrl, getCustomDomain } from "@/lib/utils";
@@ -47,7 +52,9 @@ export const purchaseAssas = base
         .array(
           z.object({
             id: z.string(),
-            quantity: z.number().int().positive(),
+            // Fração (meio quilo) só vale para produto vendido por peso — o
+            // servidor confere pela unidade cadastrada.
+            quantity: z.number().positive(),
           }),
         )
         .min(1),
@@ -99,6 +106,15 @@ export const purchaseAssas = base
       });
     }
 
+    for (const inputProduct of input.products) {
+      const product = products.find((p) => p.id === inputProduct.id);
+      if (product && !quantidadeValida(inputProduct.quantity, product.unit)) {
+        throw errors.BAD_REQUEST({
+          message: `${product.name} não aceita ${quantidadeComUnidade(inputProduct.quantity, product.unit)}.`,
+        });
+      }
+    }
+
     const baseUrl = getCustomDomain(input.domain);
 
     // Preço resolvido server-side pela tabela do CatalogUser.
@@ -135,12 +151,19 @@ export const purchaseAssas = base
           }
         }
 
+        // O Asaas só aceita quantidade inteira: 1,5 kg vira quantidade 1 com o
+        // total da linha, e o peso vai na descrição.
+        const fracionada = !Number.isInteger(inputProduct.quantity);
         return {
           externalReference: product.id,
-          description: product.description || "",
+          description: fracionada
+            ? quantidadeComUnidade(inputProduct.quantity, product.unit)
+            : product.description || "",
           name: product.name.slice(0, 20),
-          quantity: inputProduct.quantity,
-          value: resolvedUnitPrice,
+          quantity: fracionada ? 1 : inputProduct.quantity,
+          value: fracionada
+            ? totalDaLinha(resolvedUnitPrice, inputProduct.quantity)
+            : resolvedUnitPrice,
         };
       },
     );

@@ -1,5 +1,10 @@
 import { base } from "@/app/middlewares/base";
 import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
+import {
+  quantidadeComUnidade,
+  quantidadeValida,
+  totalDaLinha,
+} from "@/features/storefront/lib/unidade";
 import type {
   CheckoutMetadata,
   ProductMetadata,
@@ -19,7 +24,9 @@ export const purchase = base
         .array(
           z.object({
             id: z.string(),
-            quantity: z.number().int().positive(),
+            // Fração (meio quilo) só vale para produto vendido por peso — o
+            // servidor confere pela unidade cadastrada.
+            quantity: z.number().positive(),
           }),
         )
         .min(1),
@@ -64,6 +71,15 @@ export const purchase = base
       });
     }
 
+    for (const inputProduct of input.products) {
+      const product = products.find((p) => p.id === inputProduct.id);
+      if (product && !quantidadeValida(inputProduct.quantity, product.unit)) {
+        throw errors.BAD_REQUEST({
+          message: `${product.name} não aceita ${quantidadeComUnidade(inputProduct.quantity, product.unit)}.`,
+        });
+      }
+    }
+
     // O comprador é o da sessão, nunca o id enviado; o preço vem da tabela dele.
     const catalogUser = await requireCatalogCustomer(
       context.headers,
@@ -102,13 +118,22 @@ export const purchase = base
           }
         }
 
+        // O Stripe só cobra quantidade inteira: 1,5 kg vira uma linha de
+        // quantidade 1 com o total, e o peso vai no nome.
+        const fracionada = !Number.isInteger(inputProduct.quantity);
         return {
-          quantity: inputProduct.quantity,
+          quantity: fracionada ? 1 : inputProduct.quantity,
           price_data: {
-            unit_amount: Math.round(resolvedUnitPrice * 100),
+            unit_amount: Math.round(
+              (fracionada
+                ? totalDaLinha(resolvedUnitPrice, inputProduct.quantity)
+                : resolvedUnitPrice) * 100,
+            ),
             currency: "brl",
             product_data: {
-              name: product.name,
+              name: fracionada
+                ? `${product.name} (${quantidadeComUnidade(inputProduct.quantity, product.unit)})`
+                : product.name,
               images,
               metadata: {
                 id: product.id,

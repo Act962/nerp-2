@@ -39,6 +39,7 @@ export const orderTracking = base
         z.object({
           nome: z.string(),
           quantidade: z.number(),
+          unidade: z.string(),
           total: z.number(),
           thumbnail: z.string().nullable(),
         }),
@@ -116,7 +117,7 @@ export const orderTracking = base
             productName: true,
             quantity: true,
             total: true,
-            product: { select: { thumbnail: true } },
+            product: { select: { thumbnail: true, unit: true } },
           },
         },
       },
@@ -170,6 +171,7 @@ export const orderTracking = base
       itens: venda.items.map((item) => ({
         nome: item.productName,
         quantidade: Number(item.quantity),
+        unidade: item.product.unit,
         total: Number(item.total),
         thumbnail: item.product.thumbnail || null,
       })),

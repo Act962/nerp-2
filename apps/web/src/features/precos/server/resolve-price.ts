@@ -51,6 +51,16 @@ export interface ResolvePriceArgs {
     | Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 }
 
+/**
+ * Quantidade comparada com o piso das faixas. A faixa de `minQuantity` 1 é o
+ * preço base da tabela, então vale para qualquer quantidade positiva: sem o
+ * piso em 1, 0,8 kg de picanha virava 0 e caía fora da tabela, voltando ao
+ * preço de venda do cadastro.
+ */
+function tierQuantity(quantity: number): number {
+  return Math.max(1, Math.floor(quantity));
+}
+
 type Client = ResolvePriceArgs["tx"] extends infer T ? T : never;
 
 async function loadDefaultPriceListId(
@@ -159,7 +169,7 @@ export async function resolvePrice(
       organizationId,
       productId,
       priceListId,
-      minQuantity: { lte: Math.floor(quantity) },
+      minQuantity: { lte: tierQuantity(quantity) },
     },
     orderBy: { minQuantity: "desc" },
     select: { pricingMode: true, unitPrice: true, percentDiscount: true },
@@ -249,7 +259,7 @@ export async function resolveManyPrices(args: {
       ? (tiersByProduct
           .get(item.productId)
           ?.find(
-            (candidate) => candidate.minQuantity <= Math.floor(quantity),
+            (candidate) => candidate.minQuantity <= tierQuantity(quantity),
           ) ?? null)
       : null;
     const tier = matched

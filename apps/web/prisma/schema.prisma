@@ -1091,6 +1091,11 @@ model PriceList {
   description    String?  @db.Text
   isDefault      Boolean  @default(false)
   isActive       Boolean  @default(true)
+  // Formas de pagamento que fazem o PDV usar esta tabela (preço à vista no PIX,
+  // no dinheiro...). Uma forma pertence a no máximo uma tabela da org — quem
+  // grava tira a forma das outras. Vale só quando a venda não tem tabela
+  // escolhida nem cliente com tabela, e só com UMA forma de pagamento.
+  paymentMethods PaymentMethod[] @default([])
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 

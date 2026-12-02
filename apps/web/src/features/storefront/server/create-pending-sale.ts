@@ -1,4 +1,9 @@
 import "server-only";
+import {
+  quantidadeComUnidade,
+  quantidadeValida,
+  totalDaLinha,
+} from "@/features/storefront/lib/unidade";
 import { type SaleOrigin, SaleStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
@@ -15,7 +20,8 @@ import { resolveManyPrices } from "@/features/precos/server/resolve-price";
 export type PendingSaleErrorCode =
   | "CUSTOMER_NOT_FOUND"
   | "CUSTOMER_REQUIRED"
-  | "PRODUCTS_UNAVAILABLE";
+  | "PRODUCTS_UNAVAILABLE"
+  | "INVALID_QUANTITY";
 
 /** Erro de regra que a procedure traduz para o `errors` tipado do oRPC. */
 export class PendingSaleError extends Error {
@@ -154,6 +160,18 @@ export async function createPendingSale(
     );
   }
 
+  const fracaoInvalida = input.products.find((inputProduct) => {
+    const product = products.find((p) => p.id === inputProduct.id);
+    return product && !quantidadeValida(inputProduct.quantity, product.unit);
+  });
+  if (fracaoInvalida) {
+    const product = products.find((p) => p.id === fracaoInvalida.id);
+    throw new PendingSaleError(
+      "INVALID_QUANTITY",
+      `${product?.name ?? "Produto"} não aceita ${quantidadeComUnidade(fracaoInvalida.quantity, product?.unit)}.`,
+    );
+  }
+
   // Preço resolvido pelo server via `priceListId` do Customer. Convidado sem
   // tabela cai na default da org.
   const customerForPricing = await prisma.customer.findFirst({
@@ -186,7 +204,7 @@ export async function createPendingSale(
       productName: product.name,
       quantity: inputProduct.quantity,
       unitPrice,
-      total: unitPrice * inputProduct.quantity,
+      total: totalDaLinha(unitPrice, inputProduct.quantity),
     };
   });
 

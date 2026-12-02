@@ -109,6 +109,9 @@ export const searchProductsForPdv = base
 
     const scope: Prisma.ProductWhereInput = {
       organizationId: context.org.id,
+      // Produto desativado sai do PDV: sem o filtro, desativar não tirava o
+      // item da grade nem da busca do caixa.
+      isActive: true,
       ...(input.categorySlug ? { category: { slug: input.categorySlug } } : {}),
     };
 
