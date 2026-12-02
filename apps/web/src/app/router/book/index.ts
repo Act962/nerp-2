@@ -46,9 +46,13 @@ import { reapplyIndustryBase } from "./reapply-industry-base";
 import { addBookExtraPage } from "./add-extra-page";
 import { reorderBookPages } from "./reorder-pages";
 import { deleteBookPage } from "./delete-page";
+import { moveBooks } from "./move";
+import { toggleBookStar } from "./toggle-star";
 
 export const bookRoutes = {
   list: listBook,
+  move: moveBooks,
+  toggleStar: toggleBookStar,
   create: createBook,
   getOne: getBook,
   update: updateBook,

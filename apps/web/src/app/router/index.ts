@@ -47,6 +47,7 @@ import { planogramRoutes } from "./planogram";
 import { wmsRoutes } from "./wms";
 import { stationRoutes } from "./station";
 import { bookRoutes } from "./book";
+import { bookFolderRoutes } from "./book-folder";
 import { spaceNegotiationRoutes } from "./space-negotiation";
 import { mediaTypeRoutes } from "./trade-catalog/media-type";
 import { negotiationTypeRoutes } from "./trade-catalog/negotiation-type";
@@ -136,6 +137,7 @@ export const router = {
   wms: wmsRoutes,
   station: stationRoutes,
   book: bookRoutes,
+  bookFolder: bookFolderRoutes,
   spaceNegotiation: spaceNegotiationRoutes,
   mediaType: mediaTypeRoutes,
   negotiationType: negotiationTypeRoutes,
