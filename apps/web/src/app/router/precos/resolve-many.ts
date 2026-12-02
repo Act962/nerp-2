@@ -3,12 +3,13 @@ import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
+import { resolveSalePriceListId } from "@/features/precos/server/sale-price-list";
+import { PaymentMethod } from "@/generated/prisma/enums";
 import { z } from "zod";
 
-// Usado pelo PDV pra recalcular preços do carrinho quando o cliente muda,
-// e por qualquer outra tela que precise consultar o preço "vigente".
-// Se `customerId` é informado, extrai o `priceListId` do cliente; senão usa
-// o override explícito ou cai na default da org.
+// Usado pelo PDV pra recalcular preços do carrinho quando o cliente ou a forma
+// de pagamento muda, e por qualquer outra tela que precise do preço "vigente".
+// A tabela sai de `resolveSalePriceListId` — a mesma regra do `sales/create`.
 export const resolveManyPricesProcedure = base
   .use(requireAuthMiddleware)
   .use(requireOrgMiddleware)
@@ -16,6 +17,9 @@ export const resolveManyPricesProcedure = base
     z.object({
       customerId: z.string().optional(),
       priceListId: z.string().nullable().optional(),
+      // Forma de pagamento única escolhida no PDV. Ausente = pagamento ainda
+      // não escolhido ou misto → preço normal.
+      paymentMethod: z.enum(PaymentMethod).optional(),
       items: z
         .array(
           z.object({
@@ -47,20 +51,22 @@ export const resolveManyPricesProcedure = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
-    let priceListId: string | null | undefined = input.priceListId ?? undefined;
-
     if (input.customerId) {
       const customer = await prisma.customer.findFirst({
         where: { id: input.customerId, organizationId: context.org.id },
-        select: { priceListId: true },
+        select: { id: true },
       });
       if (!customer) {
         throw errors.NOT_FOUND({ message: "Cliente não encontrado" });
       }
-      // Override explícito da linha de request vence o do cliente, senão
-      // pega do cliente.
-      if (input.priceListId === undefined) priceListId = customer.priceListId;
     }
+
+    const priceListId = await resolveSalePriceListId({
+      organizationId: context.org.id,
+      priceListId: input.priceListId,
+      customerId: input.customerId,
+      paymentMethod: input.paymentMethod,
+    });
 
     const results = await resolveManyPrices({
       organizationId: context.org.id,

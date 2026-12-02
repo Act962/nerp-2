@@ -25,6 +25,7 @@ import {
   useUpdatePriceList,
 } from "../hooks/use-precos";
 import { PriceTableEditor } from "./price-table-editor";
+import { PAYMENT_METHOD_LABELS } from "../payment-pricing";
 
 export function PriceListsPanel() {
   const { data: lists = [], isLoading } = useListPriceLists();
@@ -70,6 +71,14 @@ export function PriceListsPanel() {
                     {list.productPriceCount} produto(s) com faixa
                     {list.isActive ? "" : " · inativa"}
                   </div>
+                  {list.paymentMethods.length > 0 && (
+                    <div className="text-[11px] font-medium text-primary">
+                      No PDV:{" "}
+                      {list.paymentMethods
+                        .map((m) => PAYMENT_METHOD_LABELS[m])
+                        .join(" · ")}
+                    </div>
+                  )}
                 </div>
               </div>
             </button>

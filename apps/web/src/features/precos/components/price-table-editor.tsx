@@ -41,6 +41,8 @@ import { currencyFormatter } from "@/utils/currency-formatter";
 import { Percent, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { CategoryDiscountsCard } from "./category-discounts-card";
+import { PaymentMethodsCard } from "./payment-methods-card";
+import type { PaymentMethod } from "@/generated/prisma/enums";
 import {
   useDeletePriceList,
   useDeleteProductPrice,
@@ -58,6 +60,7 @@ interface PriceListRow {
   description: string | null;
   isDefault: boolean;
   isActive: boolean;
+  paymentMethods: PaymentMethod[];
   productPriceCount: number;
 }
 
@@ -187,6 +190,11 @@ export function PriceTableEditor({ priceList }: { priceList: PriceListRow }) {
           )}
         </CardContent>
       </Card>
+
+      <PaymentMethodsCard
+        priceListId={priceList.id}
+        selected={priceList.paymentMethods}
+      />
 
       <CategoryDiscountsCard priceListId={priceList.id} />
     </div>

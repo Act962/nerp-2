@@ -1,4 +1,9 @@
 import { base } from "@/app/middlewares/base";
+import {
+  quantidadeComUnidade,
+  quantidadeValida,
+  totalDaLinha,
+} from "@/features/storefront/lib/unidade";
 import type {
   CheckoutMetadata,
   ProductMetadata,
@@ -18,7 +23,9 @@ export const purchase = base
         .array(
           z.object({
             id: z.string(),
-            quantity: z.number().int().positive(),
+            // Fração (meio quilo) só vale para produto vendido por peso — o
+            // servidor confere pela unidade cadastrada.
+            quantity: z.number().positive(),
           }),
         )
         .min(1),
@@ -65,6 +72,15 @@ export const purchase = base
       });
     }
 
+    for (const inputProduct of input.products) {
+      const product = products.find((p) => p.id === inputProduct.id);
+      if (product && !quantidadeValida(inputProduct.quantity, product.unit)) {
+        throw errors.BAD_REQUEST({
+          message: `${product.name} não aceita ${quantidadeComUnidade(inputProduct.quantity, product.unit)}.`,
+        });
+      }
+    }
+
     // Resolve preço server-side via tabela do CatalogUser (guest cai na default).
     const catalogUser = await prisma.catalogUser.findFirst({
       where: { id: input.customerId, organizationId: organization.id },
@@ -73,7 +89,10 @@ export const purchase = base
     const resolved = await resolveManyPrices({
       organizationId: organization.id,
       priceListId: catalogUser?.priceListId ?? null,
-      items: input.products.map((p) => ({ productId: p.id, quantity: p.quantity })),
+      items: input.products.map((p) => ({
+        productId: p.id,
+        quantity: p.quantity,
+      })),
     });
 
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] =
@@ -100,13 +119,22 @@ export const purchase = base
           }
         }
 
+        // O Stripe só cobra quantidade inteira: 1,5 kg vira uma linha de
+        // quantidade 1 com o total, e o peso vai no nome.
+        const fracionada = !Number.isInteger(inputProduct.quantity);
         return {
-          quantity: inputProduct.quantity,
+          quantity: fracionada ? 1 : inputProduct.quantity,
           price_data: {
-            unit_amount: Math.round(resolvedUnitPrice * 100),
+            unit_amount: Math.round(
+              (fracionada
+                ? totalDaLinha(resolvedUnitPrice, inputProduct.quantity)
+                : resolvedUnitPrice) * 100,
+            ),
             currency: "brl",
             product_data: {
-              name: product.name,
+              name: fracionada
+                ? `${product.name} (${quantidadeComUnidade(inputProduct.quantity, product.unit)})`
+                : product.name,
               images,
               metadata: {
                 id: product.id,

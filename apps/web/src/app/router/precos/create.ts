@@ -3,6 +3,8 @@ import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
 import { z } from "zod";
+import { PaymentMethod } from "@/generated/prisma/enums";
+import { releasePaymentMethodsFromOtherLists } from "@/features/precos/server/claim-payment-methods";
 
 // Normaliza um slug simples (varejo/atacado/revendedor/loja-online...).
 function slugify(input: string) {
@@ -25,6 +27,7 @@ export const createPriceList = base
       description: z.string().optional(),
       isDefault: z.boolean().optional(),
       isActive: z.boolean().optional(),
+      paymentMethods: z.array(z.enum(PaymentMethod)).optional(),
     }),
   )
   .output(z.object({ id: z.string() }))
@@ -54,6 +57,12 @@ export const createPriceList = base
           data: { isDefault: false },
         });
       }
+      const paymentMethods = [...new Set(input.paymentMethods ?? [])];
+      await releasePaymentMethodsFromOtherLists(tx, {
+        organizationId: context.org.id,
+        priceListId: null,
+        methods: paymentMethods,
+      });
       return tx.priceList.create({
         data: {
           organizationId: context.org.id,
@@ -62,6 +71,7 @@ export const createPriceList = base
           description: input.description,
           isDefault: input.isDefault ?? false,
           isActive: input.isActive ?? true,
+          paymentMethods,
         },
         select: { id: true },
       });

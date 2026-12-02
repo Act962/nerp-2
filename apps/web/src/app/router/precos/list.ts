@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
 import { z } from "zod";
+import { PaymentMethod } from "@/generated/prisma/enums";
 
 // Lista todas as tabelas de preço da org (ativas + inativas). O front usa esse
 // dado no painel /precos, nos Selects de Cliente/Produto e no PDV.
@@ -19,6 +20,7 @@ export const listPriceLists = base
         description: z.string().nullable(),
         isDefault: z.boolean(),
         isActive: z.boolean(),
+        paymentMethods: z.array(z.enum(PaymentMethod)),
         productPriceCount: z.number(),
       }),
     ),
@@ -36,6 +38,7 @@ export const listPriceLists = base
       description: r.description,
       isDefault: r.isDefault,
       isActive: r.isActive,
+      paymentMethods: r.paymentMethods,
       productPriceCount: r._count.productPrices,
     }));
   });

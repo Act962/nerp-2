@@ -45,6 +45,12 @@ interface PaymentDialogProps {
   // popup. O SelectCustomerDialog vive no pai (create-sale), então o pai é
   // que aciona o `setCustomerDialogOpen(true)`.
   onSelectCustomer?: () => void;
+  // Avisa o PDV de qual forma deve precificar o carrinho: a forma escolhida
+  // enquanto o diálogo está aberto em forma única; null fechado ou no misto.
+  onPricingMethodChange?: (method: PaymentMethod | null) => void;
+  // Carrinho sendo re-precificado pela troca de forma: o total ainda vai
+  // mudar, então confirmar agora seria recusado pelo servidor.
+  repricing?: boolean;
   onConfirm: (data: {
     payments: SalePaymentInput[];
     paymentMethod: PaymentMethod;
@@ -85,6 +91,8 @@ export function PaymentDialog({
   onSelectCustomer,
   paymentMethod,
   setPaymentMethod,
+  onPricingMethodChange,
+  repricing = false,
 }: PaymentDialogProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [amountPaid, setAmountPaid] = useState("");
@@ -107,11 +115,17 @@ export function PaymentDialog({
   const mixedPaid = mixedPayments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = total - mixedPaid;
 
-  const canFinish = mixed
-    ? Math.abs(remaining) < 0.01
-    : paymentMethod === "DINHEIRO"
-      ? paid >= total
-      : true;
+  const canFinish =
+    !repricing &&
+    (mixed
+      ? Math.abs(remaining) < 0.01
+      : paymentMethod === "DINHEIRO"
+        ? paid >= total
+        : true);
+
+  useEffect(() => {
+    onPricingMethodChange?.(open && !mixed ? paymentMethod : null);
+  }, [open, mixed, paymentMethod, onPricingMethodChange]);
 
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -468,7 +482,7 @@ export function PaymentDialog({
               disabled={isLoading || !canFinish}
               className="gap-2"
             >
-              {isLoading ? (
+              {isLoading || repricing ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Receipt className="h-4 w-4" />
