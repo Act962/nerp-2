@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { quantidadeComUnidade } from "@/features/storefront/lib/unidade";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useMutation } from "@tanstack/react-query";
@@ -17,7 +18,6 @@ import { useQueryProductsOfCart } from "@/features/products/hooks/use-products";
 import { useCatalogBase } from "@/features/storefront/lib/catalog-base";
 import { useOrbitaCheckout } from "@/features/storefront/hooks/use-orbita-checkout";
 import { normalizePhone } from "@/utils/format-phone";
-
 
 export function useCheckoutLogic(subdomain: string) {
   const router = useRouter();
@@ -48,6 +48,7 @@ export function useCheckoutLogic(subdomain: string) {
     id: item.id,
     name: item.name,
     salePrice: item.salePrice,
+    unit: item.unit,
     quantity: findAndConvertQuantity(item.id),
   }));
 
@@ -206,7 +207,9 @@ export function useCheckoutLogic(subdomain: string) {
 
   // Catálogo sem preço fora dos modos com pedido no sistema: o "Pedir orçamento" abre o WhatsApp
   // da loja com a lista pronta, sem valores. Pagamento e entrega ficam opcionais.
-  const storeWhatsappDigits = normalizePhone(catalogSettings?.whatsappNumber ?? "");
+  const storeWhatsappDigits = normalizePhone(
+    catalogSettings?.whatsappNumber ?? "",
+  );
   const isQuoteByWhatsapp =
     catalogSettings?.showPrices === false &&
     !isOrbitaMode &&
@@ -225,18 +228,32 @@ export function useCheckoutLogic(subdomain: string) {
     }
     const lines = ["Olá! Gostaria de um orçamento destes itens:", ""];
     cartItems.forEach((item, index) => {
-      lines.push(`${index + 1}. ${item.name} — ${item.quantity} un.`);
+      lines.push(
+        `${index + 1}. ${item.name} — ${quantidadeComUnidade(item.quantity, item.unit)}`,
+      );
     });
     const details = [
-      deliveryMethod ? `*Entrega:* ${getDeliveryMethodLabel(deliveryMethod)}` : null,
-      deliveryMethod === "DELIVERY_HOME" ? `*Endereço:* ${address.trim()}` : null,
-      paymentMethod ? `*Pagamento:* ${getPaymentMethodLabel(paymentMethod)}` : null,
+      deliveryMethod
+        ? `*Entrega:* ${getDeliveryMethodLabel(deliveryMethod)}`
+        : null,
+      deliveryMethod === "DELIVERY_HOME"
+        ? `*Endereço:* ${address.trim()}`
+        : null,
+      paymentMethod
+        ? `*Pagamento:* ${getPaymentMethodLabel(paymentMethod)}`
+        : null,
       observations.trim() ? `*Observação:* ${observations.trim()}` : null,
     ].filter((line): line is string => line !== null);
     if (details.length > 0) lines.push("", ...details);
     // Número salvo sem o 55 (só DDD + número) ganha o código do país; com 55 vai como está.
-    const phone = storeWhatsappDigits.length <= 11 ? `55${storeWhatsappDigits}` : storeWhatsappDigits;
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
+    const phone =
+      storeWhatsappDigits.length <= 11
+        ? `55${storeWhatsappDigits}`
+        : storeWhatsappDigits;
+    window.open(
+      `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`,
+      "_blank",
+    );
     toast.success("Abrindo o WhatsApp da loja…");
     clearOrganizationCart();
     router.push(`${catalogBase}/`);

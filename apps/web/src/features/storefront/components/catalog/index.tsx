@@ -145,6 +145,7 @@ export function Catalog({ subdomain }: CatalogProps) {
       name={produto.name}
       codigo={catalogSettings?.showProductCode ? produto.sku : null}
       unidadesPorCaixa={produto.packQty}
+      unidade={produto.unit}
       slug={produto.slug}
       thumbnail={produto.thumbnail}
       salePrice={produto.salePrice}
@@ -709,7 +710,9 @@ function CartaoDeOferta({
         <p
           className={cn(
             "font-bold leading-tight",
-            compacto ? "line-clamp-3 text-base sm:text-2xl" : "text-2xl sm:text-3xl",
+            compacto
+              ? "line-clamp-3 text-base sm:text-2xl"
+              : "text-2xl sm:text-3xl",
           )}
         >
           {oferta.nome}

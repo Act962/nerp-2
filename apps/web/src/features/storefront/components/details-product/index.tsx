@@ -16,7 +16,10 @@ import placeholder from "@/assets/background-default-image.svg";
 import { SafeContent } from "@/components/rich-text/safe-content";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCatalogSettings } from "@/features/storefront/hooks/use-catalog-settings";
-import { quantidadeEmCaixas, rotuloDaCaixa } from "@/features/storefront/lib/caixa";
+import {
+  quantidadeEmCaixas,
+  rotuloDaCaixa,
+} from "@/features/storefront/lib/caixa";
 import { useProductDetails } from "@/features/storefront/hooks/use-product-details";
 import { useCatalogHref } from "@/features/storefront/lib/catalog-base";
 import {
@@ -28,6 +31,11 @@ import { useCart } from "@/hooks/use-cart";
 import { constructUrl } from "@/hooks/use-construct-url";
 import { cn } from "@/lib/utils";
 import { currencyFormatter } from "@/utils/currency-formatter";
+import {
+  passoDaQuantidade,
+  quantidadeComUnidade,
+  sufixoDoPreco,
+} from "@/features/storefront/lib/unidade";
 import { ProductCard, precoEmOferta } from "../catalog/product-card";
 
 interface DetailsPoductProps {
@@ -111,8 +119,10 @@ export function DetailsPoduct({ subdomain, slug }: DetailsPoductProps) {
 
   const whatsapp = catalogSettings?.whatsappNumber?.trim();
 
+  // Por peso o "+/−" anda de meio em meio quilo e para em 0,5 kg.
+  const passo = passoDaQuantidade(product.unit);
   const mudarQuantidade = (nova: number) => {
-    if (nova < 1) return;
+    if (nova < passo) return;
     setQuantity(nova);
     updateQuantity(product.id, subdomain, nova.toString());
   };
@@ -249,6 +259,11 @@ export function DetailsPoduct({ subdomain, slug }: DetailsPoductProps) {
                 )}
               >
                 R$ {currencyFormatter(oferta ?? product.salePrice)}
+                {sufixoDoPreco(product.unit) && (
+                  <span className="ml-1 font-normal text-2xl text-neutral-500">
+                    {sufixoDoPreco(product.unit)}
+                  </span>
+                )}
               </span>
               {oferta && (
                 <span className="text-neutral-600 text-sm">
@@ -292,19 +307,19 @@ export function DetailsPoduct({ subdomain, slug }: DetailsPoductProps) {
                 <button
                   type="button"
                   aria-label="Diminuir"
-                  disabled={quantity <= 1}
-                  onClick={() => mudarQuantidade(quantity - 1)}
+                  disabled={quantity <= passo}
+                  onClick={() => mudarQuantidade(quantity - passo)}
                   className="flex size-11 items-center justify-center rounded-full hover:bg-neutral-100 disabled:opacity-40"
                 >
                   <Minus className="size-4" />
                 </button>
-                <span className="w-10 text-center font-semibold">
-                  {quantity}
+                <span className="min-w-16 px-1 text-center font-semibold">
+                  {quantidadeComUnidade(quantity, product.unit)}
                 </span>
                 <button
                   type="button"
                   aria-label="Aumentar"
-                  onClick={() => mudarQuantidade(quantity + 1)}
+                  onClick={() => mudarQuantidade(quantity + passo)}
                   className="flex size-11 items-center justify-center rounded-full hover:bg-neutral-100"
                 >
                   <Plus className="size-4" />
@@ -398,6 +413,7 @@ export function DetailsPoduct({ subdomain, slug }: DetailsPoductProps) {
                   id={relacionado.id}
                   name={relacionado.name}
                   slug={relacionado.slug}
+                  unidade={relacionado.unit}
                   thumbnail={relacionado.thumbnail}
                   salePrice={relacionado.salePrice}
                   promotionalPrice={relacionado.promotionalPrice}

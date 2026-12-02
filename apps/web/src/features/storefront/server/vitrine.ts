@@ -77,6 +77,7 @@ const camposDoCartao = {
   name: true,
   sku: true,
   packQty: true,
+  unit: true,
   description: true,
   slug: true,
   minStock: true,
@@ -100,6 +101,7 @@ export type ProdutoDaVitrine = {
   name: string;
   sku: string;
   packQty: number | null;
+  unit: string;
   description: string | null;
   slug: string;
   minStock: number;
@@ -179,6 +181,7 @@ export async function precificar(
     name: produto.name,
     sku: produto.sku ?? "",
     packQty: produto.packQty ?? null,
+    unit: produto.unit,
     description: produto.description,
     slug: produto.slug,
     minStock: Number(produto.minStock),

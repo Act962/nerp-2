@@ -3,6 +3,8 @@ import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
 import { z } from "zod";
+import { PaymentMethod } from "@/generated/prisma/enums";
+import { releasePaymentMethodsFromOtherLists } from "@/features/precos/server/claim-payment-methods";
 
 export const updatePriceList = base
   .use(requireAuthMiddleware)
@@ -14,6 +16,7 @@ export const updatePriceList = base
       description: z.string().nullable().optional(),
       isDefault: z.boolean().optional(),
       isActive: z.boolean().optional(),
+      paymentMethods: z.array(z.enum(PaymentMethod)).optional(),
     }),
   )
   .output(z.object({ id: z.string() }))
@@ -45,6 +48,16 @@ export const updatePriceList = base
           data: { isDefault: false },
         });
       }
+      const paymentMethods = input.paymentMethods
+        ? [...new Set(input.paymentMethods)]
+        : undefined;
+      if (paymentMethods) {
+        await releasePaymentMethodsFromOtherLists(tx, {
+          organizationId: context.org.id,
+          priceListId: input.id,
+          methods: paymentMethods,
+        });
+      }
       await tx.priceList.update({
         where: { id: input.id },
         data: {
@@ -52,6 +65,7 @@ export const updatePriceList = base
           description: input.description,
           isDefault: input.isDefault,
           isActive: input.isActive,
+          paymentMethods,
         },
       });
     });

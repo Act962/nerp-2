@@ -4,6 +4,8 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { PaymentMethod, SaleStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
+import { resolveSalePriceListId } from "@/features/precos/server/sale-price-list";
+import { pricingMethodFromPayments } from "@/features/precos/payment-pricing";
 import { createSaleFinanceEntries } from "@/features/financeiro/server/sale-entries";
 import { applySaleStockOut } from "@/features/sales/server/stock-out";
 import { round2 } from "@/utils/pricing";
@@ -107,22 +109,17 @@ export const createSale = base
         });
     }
 
-    // Preço é resolvido SEMPRE no server. Ordem de precedência da tabela:
-    //   1) override manual da venda (`priceListId` do input)
-    //   2) tabela do cliente vinculado
-    //   3) tabela default da org (Varejo)
-    // Isso fecha o vazamento de preço antigo (o client mandava o `unitPrice`
-    // e a gente confiava). O total/subtotal enviados servem só de sanity —
-    // se divergirem do resolvido, aborta.
-    let effectivePriceListId: string | null | undefined =
-      input.priceListId ?? undefined;
-    if (input.priceListId === undefined && input.customerId) {
-      const cust = await prisma.customer.findFirst({
-        where: { id: input.customerId, organizationId: orgId },
-        select: { priceListId: true },
-      });
-      effectivePriceListId = cust?.priceListId ?? null;
-    }
+    // Preço é resolvido SEMPRE no server — o client mandava o `unitPrice` e a
+    // gente confiava (vazamento de preço antigo). A escolha da tabela (manual,
+    // cliente, forma de pagamento, padrão) é a mesma do `precos.resolveMany`,
+    // que o PDV usa para mostrar o carrinho. O total/subtotal enviados servem
+    // só de sanity — se divergirem do resolvido, aborta.
+    const effectivePriceListId = await resolveSalePriceListId({
+      organizationId: orgId,
+      priceListId: input.priceListId,
+      customerId: input.customerId,
+      paymentMethod: pricingMethodFromPayments(input.payments),
+    });
     const resolved = await resolveManyPrices({
       organizationId: orgId,
       priceListId: effectivePriceListId,

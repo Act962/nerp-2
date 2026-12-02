@@ -1,4 +1,9 @@
 import { base } from "@/app/middlewares/base";
+import {
+  quantidadeComUnidade,
+  quantidadeValida,
+  totalDaLinha,
+} from "@/features/storefront/lib/unidade";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
 import { constructUrl, getCustomDomain } from "@/lib/utils";
@@ -46,7 +51,9 @@ export const purchaseAssas = base
         .array(
           z.object({
             id: z.string(),
-            quantity: z.number().int().positive(),
+            // Fração (meio quilo) só vale para produto vendido por peso — o
+            // servidor confere pela unidade cadastrada.
+            quantity: z.number().positive(),
           }),
         )
         .min(1),
@@ -109,46 +116,67 @@ export const purchaseAssas = base
       });
     }
 
+    for (const inputProduct of input.products) {
+      const product = products.find((p) => p.id === inputProduct.id);
+      if (product && !quantidadeValida(inputProduct.quantity, product.unit)) {
+        throw errors.BAD_REQUEST({
+          message: `${product.name} não aceita ${quantidadeComUnidade(inputProduct.quantity, product.unit)}.`,
+        });
+      }
+    }
+
     const baseUrl = getCustomDomain(input.domain);
 
     // Preço resolvido server-side pela tabela do CatalogUser.
     const resolved = await resolveManyPrices({
       organizationId: organization.id,
       priceListId: customer.priceListId ?? null,
-      items: input.products.map((p) => ({ productId: p.id, quantity: p.quantity })),
+      items: input.products.map((p) => ({
+        productId: p.id,
+        quantity: p.quantity,
+      })),
     });
 
-    const productItems: ProductItem[] = input.products.map((inputProduct, i) => {
-      const product = products.find((p) => p.id === inputProduct.id)!;
-      const resolvedUnitPrice = resolved[i].unitPrice;
+    const productItems: ProductItem[] = input.products.map(
+      (inputProduct, i) => {
+        const product = products.find((p) => p.id === inputProduct.id)!;
+        const resolvedUnitPrice = resolved[i].unitPrice;
 
-      let image = "";
+        let image = "";
 
-      if (product.thumbnail) {
-        const imageUrl = constructUrl(product.thumbnail);
+        if (product.thumbnail) {
+          const imageUrl = constructUrl(product.thumbnail);
 
-        // Valida se a URL foi construída corretamente
-        try {
-          new URL(imageUrl); // Lança erro se URL for inválida
-          image = imageUrl;
+          // Valida se a URL foi construída corretamente
+          try {
+            new URL(imageUrl); // Lança erro se URL for inválida
+            image = imageUrl;
 
-          console.log(image);
-        } catch (error) {
-          console.error(
-            `Invalid image URL for product ${product.id}:`,
-            imageUrl,
-          );
+            console.log(image);
+          } catch (error) {
+            console.error(
+              `Invalid image URL for product ${product.id}:`,
+              imageUrl,
+            );
+          }
         }
-      }
 
-      return {
-        externalReference: product.id,
-        description: product.description || "",
-        name: product.name.slice(0, 20),
-        quantity: inputProduct.quantity,
-        value: resolvedUnitPrice,
-      };
-    });
+        // O Asaas só aceita quantidade inteira: 1,5 kg vira quantidade 1 com o
+        // total da linha, e o peso vai na descrição.
+        const fracionada = !Number.isInteger(inputProduct.quantity);
+        return {
+          externalReference: product.id,
+          description: fracionada
+            ? quantidadeComUnidade(inputProduct.quantity, product.unit)
+            : product.description || "",
+          name: product.name.slice(0, 20),
+          quantity: fracionada ? 1 : inputProduct.quantity,
+          value: fracionada
+            ? totalDaLinha(resolvedUnitPrice, inputProduct.quantity)
+            : resolvedUnitPrice,
+        };
+      },
+    );
 
     const body = {
       billingTypes: ["CREDIT_CARD", "PIX"],

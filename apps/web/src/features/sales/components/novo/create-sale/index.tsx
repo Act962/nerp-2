@@ -509,14 +509,26 @@ export default function CreateSalePage({
     .map((i) => `${i.productId}:${i.quantity}`)
     .join("|");
   const customerIdForResolve = form.watch("customer")?.id ?? null;
+  // Forma de pagamento que precifica o carrinho (tabela "PIX", "Espécie"...).
+  // Quem decide é o diálogo de pagamento: só a forma única escolhida nele, e
+  // só enquanto ele está aberto — fora dele o carrinho mostra o preço normal.
+  const [pricingMethod, setPricingMethod] = useState<PaymentMethod | null>(
+    null,
+  );
+  const [repricing, setRepricing] = useState(false);
   useEffect(() => {
     const items = form.getValues("cartItems");
-    if (items.length === 0) return;
+    if (items.length === 0) {
+      setRepricing(false);
+      return;
+    }
     let cancelled = false;
+    setRepricing(true);
     (async () => {
       try {
         const res = await orpc.precos.resolveMany.call({
           customerId: customerIdForResolve ?? undefined,
+          paymentMethod: pricingMethod ?? undefined,
           items: items.map((i) => ({
             productId: i.productId,
             quantity: i.quantity || 1,
@@ -535,13 +547,15 @@ export default function CreateSalePage({
         });
       } catch {
         // silencioso — o server rejeita o create se estiver muito fora.
+      } finally {
+        if (!cancelled) setRepricing(false);
       }
     })();
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartKey, customerIdForResolve]);
+  }, [cartKey, customerIdForResolve, pricingMethod]);
 
   const removeItem = (id: string) => {
     const currentCart = form.getValues("cartItems");
@@ -933,6 +947,8 @@ export default function CreateSalePage({
         onConfirm={handlePaymentConfirm}
         paymentMethod={form.watch("paymentMethod")}
         setPaymentMethod={(value) => form.setValue("paymentMethod", value, {})}
+        onPricingMethodChange={setPricingMethod}
+        repricing={repricing}
       />
       <SaleCompletedDialog
         open={completedDialogOpen}

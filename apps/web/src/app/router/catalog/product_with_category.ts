@@ -115,6 +115,7 @@ export const getProductAndProductsByCategory = base
         description: product.description,
         slug: product.slug,
         sku: product.sku,
+        unit: product.unit,
         minStock: Number(product.minStock),
         categoryId: product.categoryId,
         weight: Number(product.weight),
