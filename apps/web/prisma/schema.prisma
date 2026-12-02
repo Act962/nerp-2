@@ -84,6 +84,11 @@ model User {
   crmWorkflows          CrmWorkflow[]
   createdReminders      Reminder[]             @relation("ReminderCreatedBy")
 
+  warehouseTasks WarehouseTask[] @relation("WarehouseTaskAssignee")
+
+  stationItemRoles    StationItem[]  @relation("StationItemRoleUser")
+  linkedCollaborators Collaborator[] @relation("CollaboratorUser")
+
   @@index([email])
   @@map("user")
 }
@@ -386,6 +391,8 @@ model Organization {
   kitchenOrders             KitchenOrder[]
   kitchenOrderEvents        KitchenOrderEvent[]
   collaborators             Collaborator[]
+  station                   Station?
+  stationItems              StationItem[]
   catalogSettings           CatalogSettings?
   financialAccounts         FinancialAccount[]
   transactions              Transaction[]
@@ -399,6 +406,8 @@ model Organization {
   salesGoalRankingSettings  SalesGoalRankingSettings?
   // Trade Marketing (lojas, mapa, PDV, book)
   stores                    Store[]
+  vehicles                  Vehicle[]
+  deliveryLoads             DeliveryLoad[]
   floorPlans                FloorPlan[]
   mapLayers                 MapLayer[]
   mapObjects                MapObject[]
@@ -490,31 +499,31 @@ model Organization {
   // alguma delas tivesse regra de uso diferente — o que não existe aqui.
   /// Decimal acompanhando o preço: com saldo inteiro, uma cobrança de 0,20 ★
   /// seria truncada a zero e a conversa sairia de graça.
-  starsBalance     Decimal          @default(0) @map("stars_balance") @db.Decimal(12, 2)
+  starsBalance           Decimal          @default(0) @map("stars_balance") @db.Decimal(12, 2)
   /// Início do ciclo mensal. Nulo enquanto a organização nunca recebeu crédito.
-  starsCycleStart  DateTime?        @map("stars_cycle_start")
+  starsCycleStart        DateTime?        @map("stars_cycle_start")
   /// ★ debitadas desde o início do ciclo. Zera quando o ciclo vira; no plano
   /// Grátis, que não tem ciclo, acumula desde a criação — é o consumido das 50.
-  starsUsedInCycle Decimal          @default(0) @map("stars_used_in_cycle") @db.Decimal(12, 2)
+  starsUsedInCycle       Decimal          @default(0) @map("stars_used_in_cycle") @db.Decimal(12, 2)
   /// Sandbox: nulo enquanto o dono não vinculou uma conta de verdade. Tudo o
   /// que sai para o mundo (vitrine, convite, WhatsApp, ERP, compra) exige isto.
-  verifiedAt       DateTime?        @map("verified_at")
+  verifiedAt             DateTime?        @map("verified_at")
   /// Plano escolhido pelo admin da plataforma no painel de Empresas (id de
   /// `billing/lib/planos.ts`). Nulo = regra automática (legado/grátis). Existe
   /// enquanto a assinatura paga não está ligada; ela passará na frente disto.
-  planoDefinidoPeloAdmin String?   @map("plano_definido_pelo_admin")
+  planoDefinidoPeloAdmin String?          @map("plano_definido_pelo_admin")
   /// Último acesso de alguém da organização (throttle de 1 h). Sandbox sem
   /// acesso há 30 dias é apagada pelo `sandbox-expire`.
-  lastAccessAt     DateTime?        @map("last_access_at")
-  expiryWarnedAt   DateTime?        @map("expiry_warned_at")
+  lastAccessAt           DateTime?        @map("last_access_at")
+  expiryWarnedAt         DateTime?        @map("expiry_warned_at")
   /// Ramo escolhido no onboarding (id de `nichos.ts`) e soluções de interesse.
-  niche            String?
-  interests        String[]         @default([])
-  agendas          Agenda[]
-  crmWorkflows     CrmWorkflow[]
-  crmWorkflowRuns  CrmWorkflowRun[]
-  appointments     Appointment[]
-  reminders        Reminder[]
+  niche                  String?
+  interests              String[]         @default([])
+  agendas                Agenda[]
+  crmWorkflows           CrmWorkflow[]
+  crmWorkflowRuns        CrmWorkflowRun[]
+  appointments           Appointment[]
+  reminders              Reminder[]
 
   uploadQuotas      UploadQuotaDaily[]
   astroAcoes        AstroAcao[]
@@ -535,6 +544,10 @@ model Organization {
   visitasClientes         VisitaCliente[]
   avisosGestor            AvisoGestor[]
   avisosGestorLeituras    AvisoGestorLeitura[]
+
+  stockOccurrences StockOccurrence[]
+
+  warehouseTasks WarehouseTask[]
 
   @@index([slug])
   @@index([subdomain])
@@ -601,6 +614,8 @@ model Member {
   calendarAssignments     CalendarEventAssignee[]        @relation("CalendarEventAssignee")
   promoterRoute           PromoterRoute?
   cashSessions            CashSession[]
+  // Aparência do avatar no Station (spec station.md, RF-5). Payload opaco, validado com Zod.
+  stationAvatar           Json?
 
   // Força de Vendas
   vendedorPerfil       VendedorPerfil?
@@ -797,6 +812,8 @@ model CatalogSettings {
   /// Esconde da vitrine produto sem foto (vazia ou apontando para arquivo inexistente).
   hideProductsWithoutImage Boolean                @default(false)
   showOffersButton         Boolean                @default(false)
+  /// Loja 3D (specs/loja-3d.md): a loja cujo mapa vira a Loja 3D do catálogo. Nulo = desligada.
+  store3dStoreId           String?
   /// Ids de PromotionalCatalog. Só entram na vitrine os que têm link público.
   offerCatalogIds          String[]               @default([])
   //Payment
@@ -891,6 +908,8 @@ enum ProductUnit {
 
 model Product {
   id                  String               @id @default(cuid())
+  /// Endereços de picking em que o produto é o fixo (WMS, spec wms-p2c).
+  pickingShelves      PlanogramShelf[]     @relation("PickingFixedProduct")
   organizationId      String
   categoryId          String?
   // Informações básicas
@@ -997,6 +1016,10 @@ model Product {
   batches             ProductBatch[]
   productPrices       ProductPrice[]
   branchStocks        ProductBranchStock[]
+
+  stockOccurrences StockOccurrence[]
+
+  warehouseTasks WarehouseTask[]
 
   @@unique([organizationId, slug])
   // @@unique([organizationId, sku])
@@ -1287,6 +1310,11 @@ model StockMovement {
   purchaseId     String?
   // Observações
   notes          String?      @db.Text
+  // WMS: de onde para onde e qual lote (spec wms-p1-ocorrencias). Movimentos antigos ficam nulos.
+  fromAddress    String?
+  toAddress      String?
+  lot            String?
+  occurrenceId   String?
   // Timestamps e usuário
   createdAt      DateTime     @default(now())
   createdById    String
@@ -1297,12 +1325,16 @@ model StockMovement {
   sale           Sale?        @relation(fields: [saleId], references: [id])
   purchase       Purchase?    @relation(fields: [purchaseId], references: [id])
 
+  occurrence StockOccurrence? @relation(fields: [occurrenceId], references: [id], onDelete: SetNull)
+
   @@index([organizationId])
   @@index([productId])
   @@index([type])
   @@index([createdAt])
+  @@index([organizationId, createdAt])
   @@index([saleId])
   @@index([purchaseId])
+  @@index([occurrenceId])
   @@map("stock_movements")
 }
 
@@ -1430,6 +1462,8 @@ model Supplier {
   // Trade Marketing: fornecedor atua como "Indústria"
   brands            Brand[]
   mapObjects        MapObject[]
+  carrierDrivers    Collaborator[]             @relation("CarrierDrivers")
+  carrierVehicles   Vehicle[]
   pdvPhotos         PdvPhoto[]
   books             Book[]
   bookTemplates     BookTemplate[]
@@ -1586,6 +1620,14 @@ model Sale {
   lancamentosFlex   LancamentoFlex[]
   financeEntries    PaymentEntry[]     @relation("SaleFinanceEntries")
 
+  // Carga de entrega em que o pedido vai (WMS, expedição). Um pedido vai numa carga só.
+  deliveryLoadId String?
+  deliveryLoad   DeliveryLoad? @relation(fields: [deliveryLoadId], references: [id], onDelete: SetNull)
+
+  stockOccurrences StockOccurrence[]
+
+  warehouseTasks WarehouseTask[]
+
   @@unique([organizationId, saleNumber])
   @@index([organizationId])
   @@index([customerId])
@@ -1594,6 +1636,7 @@ model Sale {
   @@index([priceListId])
   @@index([organizationId, sellerMemberId])
   @@index([organizationId, origin, status])
+  @@index([deliveryLoadId])
   @@map("sales")
 }
 
@@ -1614,6 +1657,8 @@ model SaleItem {
   // Relações
   sale              Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
   product           Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  warehouseTasks WarehouseTask[]
 
   @@index([saleId])
   @@index([productId])
@@ -1828,18 +1873,30 @@ model KitchenOrder {
 }
 
 model Collaborator {
-  id             String              @id @default(cuid())
-  organizationId String
-  name           String
-  role           String // Função/cargo (ex: "Garçom", "Caixa")
-  photoUrl       String?
-  isActive       Boolean             @default(true)
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
-  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  kitchenOrders  KitchenOrder[]
-  kitchenEvents  KitchenOrderEvent[]
+  id               String              @id @default(cuid())
+  organizationId   String
+  name             String
+  role             String // Função/cargo (ex: "Garçom", "Caixa")
+  photoUrl         String?
+  isActive         Boolean             @default(true)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  organization     Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kitchenOrders    KitchenOrder[]
+  kitchenEvents    KitchenOrderEvent[]
+  // Motorista (WMS, entregas): vínculo, contato e transportadora do terceiro.
+  employment       EmploymentType?
+  phone            String?
+  carrierId        String?
+  carrier          Supplier?           @relation("CarrierDrivers", fields: [carrierId], references: [id], onDelete: SetNull)
+  deliveryLoads    DeliveryLoad[]
+  // Station (spec station.md): aparência do avatar de quem não tem login e o login do colaborador, quando tiver.
+  stationAvatar    Json?
+  userId           String?
+  user             User?               @relation("CollaboratorUser", fields: [userId], references: [id], onDelete: SetNull)
+  stationItemRoles StationItem[]       @relation("StationItemRoleCollaborator")
 
+  @@unique([organizationId, userId])
   @@index([organizationId, isActive])
   @@index([organizationId, name])
   @@map("collaborators")
@@ -2500,6 +2557,13 @@ enum MapObjectType {
   RESTRICTED_AREA
   PIN
   TEXT
+  PALLET_RACK // porta-palete do galpão (WMS), ligado ao PlanogramFixture
+}
+
+/// Para que serve a planta e o planograma: loja (trade) ou galpão (WMS).
+enum SpacePurpose {
+  LOJA
+  WMS
 }
 
 enum MapShapeKind {
@@ -3317,27 +3381,50 @@ enum SpaceInterestStatus {
 }
 
 model FloorPlan {
-  id                  String          @id @default(cuid())
+  id                  String            @id @default(cuid())
   organizationId      String
   storeId             String
   name                String
-  widthM              Float           @default(50)
-  heightM             Float           @default(50)
-  pixelsPerMeter      Float           @default(50)
+  widthM              Float             @default(50)
+  heightM             Float             @default(50)
+  pixelsPerMeter      Float             @default(50)
   backgroundImageKey  String?
-  backgroundOpacity   Float           @default(1)
+  backgroundOpacity   Float             @default(1)
   backgroundTransform Json? // { x, y, scale, rotation } da planta importada
   defaultViewport     Json? // { x, y, zoom }
-  createdAt           DateTime        @default(now())
-  updatedAt           DateTime        @updatedAt
-  organization        Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  store               Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  organization        Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  store               Store             @relation(fields: [storeId], references: [id], onDelete: Cascade)
   layers              MapLayer[]
   objects             MapObject[]
   annotations         MapAnnotation[]
+  // WMS: o galpão é a planta de uma Store da própria empresa (o CD).
+  purpose             SpacePurpose      @default(LOJA)
+  /// Filial do ERP cujo saldo o galpão guarda (mesmo código do ProductBranchStock).
+  branchCode          String?
+  ceilingHeightM      Float?
+  /// Ordem e separador do código de endereço, ex. "RUA-PREDIO-NIVEL-APTO".
+  addressMask         String?
+  /// Origem do galpão (spec wms-p2a): NERP = WMS do próprio NERP; ERP = espelho só de leitura do ERP do cliente
+  /// (a conexão é a `ErpConnection` da organização). Decide o adapter em `features/wms/server/compor.ts`.
+  source              WmsSource         @default(NERP)
+  /// Última sincronização do espelho (só `source = ERP`).
+  sourceSyncedAt      DateTime?
+  /// Endereçamento (spec wms-p2c): VARIAVEL = qualquer vaga livre; MISTO = picking fixo embaixo e pulmão em cima.
+  addressingMode      WmsAddressingMode @default(VARIAVEL)
+  /// No misto, os níveis 1..N dos porta-paletes são picking; acima, pulmão.
+  pickingMaxLevel     Int               @default(1)
+  wmsStreets          Planogram[]
+  deliveryLoads       DeliveryLoad[]
+
+  stockOccurrences StockOccurrence[]
+
+  warehouseTasks WarehouseTask[]
 
   @@index([organizationId])
   @@index([storeId])
+  @@index([organizationId, purpose])
   @@map("floor_plans")
 }
 
@@ -3408,6 +3495,7 @@ model MapObject {
   pdvPhotos         PdvPhoto[]
   annotations       MapAnnotation[]
   planogramFixtures PlanogramFixture[]
+  dockLoads         DeliveryLoad[]
   negotiations      SpaceNegotiation[]
   spaceInterests    SpaceInterest[]
 
@@ -4080,6 +4168,7 @@ enum FixtureKind {
   GELADEIRA
   EXPOSITOR
   CLIP_STRIP
+  PORTA_PALETE // prédio do galpão no WMS
 }
 
 enum ShelfKind {
@@ -4121,10 +4210,15 @@ model Planogram {
   fixtures       PlanogramFixture[]
   items          PlanogramItem[]
   versions       PlanogramVersion[]
+  // WMS: o planograma é uma rua do galpão (`code` = número da rua).
+  purpose        SpacePurpose       @default(LOJA)
+  floorPlanId    String?
+  floorPlan      FloorPlan?         @relation(fields: [floorPlanId], references: [id], onDelete: SetNull)
 
   @@unique([organizationId, code])
   @@index([organizationId, status])
   @@index([organizationId, categoryId])
+  @@index([organizationId, purpose, floorPlanId])
   @@map("planograms")
 }
 
@@ -4210,11 +4304,17 @@ model PlanogramShelf {
   maxWeightKg    Float?
   colorHex       String? // null = herda a cor padrão da longarina
   dividers       Json? // [{ xMm }] — poucas e nunca consultadas isoladamente
+  /// Picking fixo (spec wms-p2c): produto dono do endereço, e quando repor e até quanto.
+  fixedProductId String?
+  pickingMinQty  Decimal?        @db.Decimal(14, 3)
+  pickingMaxQty  Decimal?        @db.Decimal(14, 3)
   module         PlanogramModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  fixedProduct   Product?        @relation("PickingFixedProduct", fields: [fixedProductId], references: [id], onDelete: SetNull)
   items          PlanogramItem[]
 
   @@unique([moduleId, index])
   @@index([organizationId])
+  @@index([fixedProductId])
   @@map("planogram_shelves")
 }
 
@@ -4238,14 +4338,27 @@ model PlanogramItem {
   heightMm       Int
   depthMm        Int
   note           String?
+  // WMS: o que está guardado neste endereço. Nulos no planograma de loja.
+  quantity       Decimal?        @db.Decimal(14, 3)
+  lot            String?
+  expiresAt      DateTime?
+  /// Origem e id no sistema de origem (spec wms-p2a): o espelho do ERP grava com `upsert` por estes campos.
+  source         WmsSource       @default(NERP)
+  externalId     String?
+  sourcePayload  Json?
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   planogram      Planogram       @relation(fields: [planogramId], references: [id], onDelete: Cascade)
   shelf          PlanogramShelf  @relation(fields: [shelfId], references: [id], onDelete: Cascade)
   product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
 
+  occurrences StockOccurrence[]
+
+  warehouseTasks WarehouseTask[]
+
   @@unique([shelfId, position])
   @@index([planogramId, productId])
   @@index([organizationId, productId])
+  @@index([organizationId, expiresAt])
   @@map("planogram_items")
 }
 
@@ -7743,4 +7856,319 @@ model AvisoGestorLeitura {
   @@unique([avisoId, memberId])
   @@index([organizationId, memberId])
   @@map("avisos_gestor_leituras")
+}
+
+// ─── WMS: entregas (spec wms-entregas) ──────────────────────────────────────
+
+/// Vínculo do motorista: da empresa (CLT) ou terceiro (autônomo ou de transportadora).
+enum EmploymentType {
+  CLT
+  TERCEIRO
+}
+
+enum VehicleKind {
+  VAN
+  BAU
+  TRUCK
+  CARRETA
+}
+
+enum DeliveryLoadStatus {
+  AT_DOCK
+  LOADING
+  LOADED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+/// Veículo de entrega: frota própria (sem transportadora) ou de uma transportadora (Supplier).
+model Vehicle {
+  id             String         @id @default(cuid())
+  organizationId String
+  plate          String
+  model          String?
+  kind           VehicleKind    @default(BAU)
+  capacityKg     Int?
+  carrierId      String?
+  isActive       Boolean        @default(true)
+  /// Cor do baú no galpão 3D (#rrggbb). Nulo = branco padrão. Visual: vale também para veículo do ERP.
+  bodyColor      String?
+  /// Logo nas laterais do baú no galpão 3D (chave do R2, com o prefixo da empresa). Nulo = sem logo.
+  bodyLogoKey    String?
+  /// Cor da cabine no galpão 3D (#rrggbb). Nulo = cor original do modelo.
+  cabColor       String?
+  source         WmsSource      @default(NERP)
+  externalId     String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  carrier        Supplier?      @relation(fields: [carrierId], references: [id], onDelete: SetNull)
+  loads          DeliveryLoad[]
+
+  @@unique([organizationId, plate])
+  @@index([organizationId, isActive])
+  @@map("vehicles")
+}
+
+/// Carga de entrega (romaneio): veículo encostado numa doca do galpão, com motorista e os pedidos que leva.
+/// Fica como histórico da expedição: não é apagada, só cancelada.
+model DeliveryLoad {
+  id                 String             @id @default(cuid())
+  organizationId     String
+  floorPlanId        String
+  /// Doca = MapObject do tipo EXIT na planta do galpão.
+  dockId             String?
+  vehicleId          String
+  driverId           String?
+  status             DeliveryLoadStatus @default(AT_DOCK)
+  arrivedAt          DateTime           @default(now())
+  /// Quem passou cada etapa e quando (spec wms-p0-fidelidade). "Carregado" exige confirmação de conferência.
+  loadingStartedAt   DateTime?
+  loadingStartedById String?
+  loadedAt           DateTime?
+  loadedById         String?
+  dispatchedAt       DateTime?
+  dispatchedById     String?
+  deliveredAt        DateTime?
+  deliveredById      String?
+  notes              String?
+  source             WmsSource          @default(NERP)
+  externalId         String?
+  createdById        String
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  floorPlan          FloorPlan          @relation(fields: [floorPlanId], references: [id], onDelete: Cascade)
+  dock               MapObject?         @relation(fields: [dockId], references: [id], onDelete: SetNull)
+  vehicle            Vehicle            @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver             Collaborator?      @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  sales              Sale[]
+
+  stockOccurrences StockOccurrence[]
+
+  warehouseTasks WarehouseTask[]
+
+  @@index([organizationId, floorPlanId, status])
+  @@index([dockId, status])
+  @@map("delivery_loads")
+}
+
+/// Ocorrência de estoque (spec wms-p1-ocorrencias): mercadoria com problema, com origem, responsável, motivo, situação
+/// e custo. Aberta, tira a mercadoria do disponível sem mexer no saldo físico; só o descarte aprovado baixa o saldo.
+/// Registro de perda: nunca é apagada, só cancelada.
+model StockOccurrence {
+  id              String           @id @default(cuid())
+  organizationId  String
+  floorPlanId     String?
+  productId       String
+  planogramItemId String?
+  /// Cópia do endereço, lote e validade no registro: o lote pode ser descartado ou movido depois.
+  address         String?
+  lot             String?
+  expiresAt       DateTime?
+  type            OccurrenceType
+  origin          OccurrenceOrigin
+  quantity        Decimal          @db.Decimal(14, 3)
+  reason          String
+  /// `Product.costPrice` no registro.
+  unitCost        Decimal          @db.Decimal(10, 2)
+  status          OccurrenceStatus @default(BLOQUEADA)
+  reportedById    String
+  reportedAt      DateTime         @default(now())
+  decidedById     String?
+  decidedAt       DateTime?
+  decisionNote    String?
+  saleId          String?
+  deliveryLoadId  String?
+  source          WmsSource        @default(NERP)
+  externalId      String?
+  updatedAt       DateTime         @updatedAt
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  floorPlan       FloorPlan?       @relation(fields: [floorPlanId], references: [id], onDelete: SetNull)
+  product         Product          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  planogramItem   PlanogramItem?   @relation(fields: [planogramItemId], references: [id], onDelete: SetNull)
+  /// Movimentos ligados: mudança de lugar no registro, `PERDA` do descarte, `DEVOLUCAO` da devolução.
+  movements       StockMovement[]
+  sale            Sale?            @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  deliveryLoad    DeliveryLoad?    @relation(fields: [deliveryLoadId], references: [id], onDelete: SetNull)
+
+  warehouseTasks WarehouseTask[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, productId, status])
+  @@index([floorPlanId, status])
+  @@index([organizationId, decidedAt])
+  @@index([planogramItemId])
+  @@map("stock_occurrences")
+}
+
+enum OccurrenceType {
+  AVARIA
+  VENCIDO
+  BLOQUEIO
+  QUARENTENA
+  DEVOLUCAO
+}
+
+enum OccurrenceOrigin {
+  RECEBIMENTO
+  ARMAZENAGEM
+  SEPARACAO
+  TRANSPORTE
+  CLIENTE
+  INVENTARIO
+}
+
+enum OccurrenceStatus {
+  BLOQUEADA
+  AGUARDANDO_APROVACAO
+  DESCARTADA
+  RECUPERADA
+  CANCELADA
+}
+
+/// Origem de um dado do WMS (spec wms-p2a): o próprio NERP ou o ERP/WMS do cliente (espelho só de leitura).
+/// Endereçamento do galpão (spec wms-p2c).
+enum WmsAddressingMode {
+  VARIAVEL
+  MISTO
+}
+
+enum WmsSource {
+  NERP
+  ERP
+}
+
+/// Tarefa de armazém (spec wms-p2a): genérica para qualquer tipo e qualquer origem. No NERP nativo nascem da carga
+/// (separação e conferência); no espelho, vêm do WMS do cliente. Concluídas e canceladas com mais de 13 meses podem
+/// ser apagadas (limpeza quando passar de 5 milhões de linhas, no cron diário que já existe).
+model WarehouseTask {
+  id             String              @id @default(cuid())
+  organizationId String
+  floorPlanId    String
+  source         WmsSource           @default(NERP)
+  externalId     String?
+  sourcePayload  Json?
+  type           WarehouseTaskType
+  status         WarehouseTaskStatus @default(PENDENTE)
+  priority       Int                 @default(0)
+  deliveryLoadId String?
+  saleId         String?
+  saleItemId     String?
+  productId      String
+  /// Lote de onde sai (separação) ou que é conferido.
+  lotId          String?
+  fromAddress    String?
+  toAddress      String?
+  lot            String?
+  quantity       Decimal             @db.Decimal(14, 3)
+  doneQuantity   Decimal?            @db.Decimal(14, 3)
+  assigneeId     String?
+  /// Nome do responsável no sistema de origem quando ele não é usuário do NERP (espelho).
+  assigneeName   String?
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  startedAt      DateTime?
+  completedAt    DateTime?
+  /// Última leitura do QR do endereço: a posição comprovada da pessoa.
+  scannedAt      DateTime?
+  scannedAddress String?
+  occurrenceId   String?
+  notes          String?
+  updatedAt      DateTime            @updatedAt
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  floorPlan      FloorPlan           @relation(fields: [floorPlanId], references: [id], onDelete: Cascade)
+  product        Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  lotItem        PlanogramItem?      @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  deliveryLoad   DeliveryLoad?       @relation(fields: [deliveryLoadId], references: [id], onDelete: SetNull)
+  sale           Sale?               @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  saleItem       SaleItem?           @relation(fields: [saleItemId], references: [id], onDelete: SetNull)
+  assignee       User?               @relation("WarehouseTaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  occurrence     StockOccurrence?    @relation(fields: [occurrenceId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, floorPlanId, status])
+  @@index([organizationId, assigneeId, status])
+  @@index([deliveryLoadId])
+  @@index([lotId, status])
+  @@index([organizationId, completedAt])
+  @@map("warehouse_tasks")
+}
+
+enum WarehouseTaskType {
+  SEPARACAO
+  CONFERENCIA
+  ARMAZENAGEM
+  REPOSICAO
+  CARREGAMENTO
+  MOVIMENTACAO
+  INVENTARIO
+}
+
+enum WarehouseTaskStatus {
+  PENDENTE
+  EM_ANDAMENTO
+  CONCLUIDA
+  CANCELADA
+}
+
+// ============================================================
+// STATION — a empresa em 3D no lado do produto (spec station.md)
+// ============================================================
+
+model Station {
+  id               String   @id @default(cuid())
+  organizationId   String   @unique
+  /// Chave de um modelo de `STATION_TEMPLATES` (src/features/station/layout/station-templates.ts).
+  templateKey      String   @default("galpao")
+  /// Nomes dados às salas, pela chave da sala (`top-0`, `bottom-2`). Validado com Zod.
+  roomNames        Json?
+  /// Fileiras montadas no editor de salas: `{ top: Room[], bottom: Room[] }`, validado com Zod. Nulo = usa o modelo.
+  rooms            Json?
+  /// Controle de concorrência: quem grava com versão velha recebe CONFLICT.
+  version          Int      @default(0)
+  /// A mobília das salas já virou itens. Falso = ainda é desenhada pelo tipo da sala e é convertida na leitura.
+  furnitureAsItems Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  items        StationItem[]
+
+  @@map("stations")
+}
+
+model StationItem {
+  id                 String   @id @default(cuid())
+  organizationId     String
+  stationId          String
+  /// Chave do `DECOR_CATALOG` (src/features/station/layout/decor-catalog.ts).
+  itemKey            String
+  /// Idempotência do "Adicionar": a mesma chave devolve o mesmo item.
+  requestKey         String
+  x                  Float
+  z                  Float
+  /// Giro em quartos de volta, de 0 a 3.
+  quarterTurns       Int      @default(0)
+  /// Função do móvel (posto de trabalho, operador de equipamento, estoquista...). Nulo = sem função.
+  role               String?
+  /// Quem ocupa o posto: um membro com login ou um colaborador sem login (no máximo um dos dois).
+  roleUserId         String?
+  roleCollaboratorId String?
+  createdById        String
+  updatedById        String
+  /// Controle de concorrência: mover ou excluir com versão velha responde CONFLICT.
+  version            Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  organization     Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  station          Station       @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  roleUser         User?         @relation("StationItemRoleUser", fields: [roleUserId], references: [id], onDelete: SetNull)
+  roleCollaborator Collaborator? @relation("StationItemRoleCollaborator", fields: [roleCollaboratorId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, requestKey])
+  @@index([stationId])
+  @@index([stationId, role])
+  @@map("station_items")
 }

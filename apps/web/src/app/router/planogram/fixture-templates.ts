@@ -61,6 +61,7 @@ export const saveFixtureTemplate = base
         "GELADEIRA",
         "EXPOSITOR",
         "CLIP_STRIP",
+        "PORTA_PALETE",
       ]),
       widthMm: z.number().int().min(1),
       heightMm: z.number().int().min(1),

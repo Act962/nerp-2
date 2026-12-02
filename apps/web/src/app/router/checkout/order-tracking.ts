@@ -1,5 +1,10 @@
 import { base } from "@/app/middlewares/base";
 import { SaleOrigin, SaleStatus } from "@/generated/prisma/enums";
+import {
+  etapasDoPedido,
+  faltasDoPedido,
+} from "@/features/wms/domain/pedido-da-loja";
+import { tarefasDoPedidoNaLoja } from "@/features/wms/server/pedidos-da-loja";
 import prisma from "@/lib/db";
 import { z } from "zod";
 
@@ -42,6 +47,32 @@ export const orderTracking = base
       whatsappDaLoja: z.string().nullable(),
       /** Pedido de orçamento ainda sem valor: a tela esconde os preços. */
       aguardandoValor: z.boolean(),
+      /**
+       * Pedido separado pela equipe da loja (spec station-separacao-de-pedidos): etapas com a hora e o que faltou.
+       * `null` = pedido fora da fila da loja; a tela segue pelo status da venda.
+       */
+      separacao: z
+        .object({
+          etapas: z.array(
+            z.object({
+              chave: z.string(),
+              rotulo: z.string(),
+              detalhe: z.string(),
+              em: z.string().nullable(),
+            }),
+          ),
+          faltas: z.array(
+            z.object({
+              nome: z.string(),
+              pedida: z.number(),
+              faltou: z.number(),
+              motivo: z.string().nullable(),
+              valorADevolver: z.number(),
+            }),
+          ),
+          valorADevolver: z.number(),
+        })
+        .nullable(),
     }),
   )
   .handler(async ({ input, errors }) => {
@@ -78,8 +109,10 @@ export const orderTracking = base
         orbitaPortalUrl: true,
         quoteRequested: true,
         quotedAt: true,
+        deliveryLoad: { select: { dispatchedAt: true, deliveredAt: true } },
         items: {
           select: {
+            id: true,
             productName: true,
             quantity: true,
             total: true,
@@ -91,6 +124,36 @@ export const orderTracking = base
     if (!venda) {
       throw errors.NOT_FOUND({ message: "Pedido não encontrado." });
     }
+
+    const tarefas = await tarefasDoPedidoNaLoja(organization.id, input.saleId);
+    const faltas = faltasDoPedido(
+      venda.items.map((item) => ({
+        saleItemId: item.id,
+        productName: item.productName,
+        quantity: Number(item.quantity),
+        total: Number(item.total),
+      })),
+      tarefas,
+    );
+    const separacao =
+      tarefas.length === 0
+        ? null
+        : {
+            etapas: etapasDoPedido({
+              receivedAt: venda.paidAt ?? venda.createdAt,
+              deliveredAt: venda.completedAt,
+              load: venda.deliveryLoad,
+              tasks: tarefas,
+            }),
+            faltas: faltas.faltas.map((falta) => ({
+              nome: falta.productName,
+              pedida: falta.orderedQuantity,
+              faltou: falta.missingQuantity,
+              motivo: falta.reason,
+              valorADevolver: falta.refundValue,
+            })),
+            valorADevolver: faltas.refundTotal,
+          };
 
     const configuracoes = organization.catalogSettings;
     return {
@@ -112,6 +175,7 @@ export const orderTracking = base
       })),
       portalUrl: venda.orbitaPortalUrl,
       aguardandoValor: venda.quoteRequested && !venda.quotedAt,
+      separacao,
       whatsappDaLoja:
         configuracoes?.showWhatsapp && configuracoes.whatsappNumber
           ? configuracoes.whatsappNumber

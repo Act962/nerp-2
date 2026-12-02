@@ -17,6 +17,7 @@ import { alignmentSnap, boundsOf } from "../../engine/geometry";
 import { useSceneStore } from "../../engine/scene-store";
 import { resolveObjectStyle } from "../../engine/space-state";
 import type { Bounds, RectGeometry, SceneObject } from "../../engine/types";
+import { useFurnitureTopView } from "./use-furniture-top-view";
 
 const SNAP_PX = 8;
 const DEFAULT_LABEL_FONT_M = 0.4;
@@ -294,6 +295,11 @@ export function MapShape({
     : "none";
   const negColors = NEGOTIATION_COLORS[negLevel];
   const fill = heatFill ?? negColors.cell ?? resolved.fill ?? "#cbd5e1";
+  // Móvel montado no editor: o modelo de verdade visto de cima no lugar do retângulo (igual ao mapa da Loja 3D). O
+  // retângulo continua por cima, transparente, para tocar, arrastar e girar; só pinta se houver negociação ou calor.
+  const topView = useFurnitureTopView(object);
+  const tint = heatFill ?? negColors.cell;
+  const rectFill = topView ? (tint ? `${tint}66` : "rgba(0,0,0,0.001)") : fill;
 
   const hoverProps = {
     onMouseEnter: () => onHoverStart?.(object.id),
@@ -341,6 +347,19 @@ export function MapShape({
   if (geometry.kind === "RECT") {
     return (
       <Group>
+        {topView ? (
+          <KonvaImage
+            image={topView}
+            x={geometry.x}
+            y={geometry.y}
+            width={geometry.width}
+            height={geometry.height}
+            rotation={geometry.rotation}
+            opacity={opacity}
+            listening={false}
+            perfectDrawEnabled={false}
+          />
+        ) : null}
         <Rect
           {...commonProps}
           x={geometry.x}
@@ -348,7 +367,7 @@ export function MapShape({
           width={geometry.width}
           height={geometry.height}
           rotation={geometry.rotation}
-          fill={fill}
+          fill={rectFill}
           onDragMove={(event) => {
             const node = event.target;
             // Em grupo o próprio Transformer move as demais peças; só evitamos

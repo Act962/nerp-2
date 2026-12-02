@@ -27,6 +27,7 @@ const TYPE_LABELS: Record<MapObjectType, string> = {
   RESTRICTED_AREA: "Área restrita",
   PIN: "Pin",
   TEXT: "Texto",
+  PALLET_RACK: "Porta-palete",
 };
 
 function InfoRow({

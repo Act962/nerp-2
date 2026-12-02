@@ -1,10 +1,13 @@
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { base } from "@/app/middlewares/base";
 import { requireAuthMiddleware } from "@/app/middlewares/auth";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
 
 export const deleteProduct = base
   .use(requireAuthMiddleware)
+  .use(requireOrgMiddleware)
   .route({
     method: "DELETE",
     summary: "Deletar um produto",
@@ -21,10 +24,16 @@ export const deleteProduct = base
       productName: z.string(),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const productExists = await prisma.product.findUnique({
+  .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(context, ["produtos"], {
+      allowIntegration: true,
+    });
+    // `findFirst` com organizationId: sem o filtro, qualquer pessoa logada
+    // apagava produto (e o histórico de estoque dele) de outra empresa.
+    const productExists = await prisma.product.findFirst({
       where: {
         id: input.productId,
+        organizationId: context.org.id,
       },
     });
 

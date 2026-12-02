@@ -1,11 +1,16 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/db";
 import z from "zod";
+import { startCustomerSession } from "@/features/storefront/server/customer-session";
 import { compare } from "bcrypt";
+
+/** Hash de uma senha que ninguém tem, para o tempo de resposta não denunciar e-mail inexistente. */
+const ABSENT_USER_HASH =
+  "$2b$08$NMwLTMtpt9thyhFSs/Mqn.Z9QbY0LnFRoqd5MOCLMAJxuxxctt0kC";
 
 export const loginCatalog = base
   .route({
-    method: "GET",
+    method: "POST",
     summary: "fazer login no catálogo",
     tags: ["settings-catalog"],
   })
@@ -36,18 +41,17 @@ export const loginCatalog = base
       },
     });
 
-    if (!user) {
-      throw errors.NOT_FOUND();
+    // Mesma resposta para e-mail que não existe e senha errada: não revela quem é cliente. A conta é feita nos dois casos.
+    const isPasswordRight = await compare(
+      input.password,
+      user?.passwordHash ?? ABSENT_USER_HASH,
+    );
+    if (!user || !isPasswordRight) {
+      throw errors.BAD_REQUEST({ message: "E-mail ou senha inválidos" });
     }
 
-    const passwordMatched = await compare(input.password, user.passwordHash);
-
-    if (!passwordMatched) {
-      throw errors.UNAUTHORIZED();
-    }
-
-    const { passwordHash, ...userWithoutPassword } = user;
+    await startCustomerSession(user);
     return {
-      userWithoutPassword,
+      userWithoutPassword: { id: user.id, email: user.email, name: user.name },
     };
   });

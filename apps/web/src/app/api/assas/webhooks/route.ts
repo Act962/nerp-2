@@ -1,5 +1,6 @@
 import { SaleOrigin, SaleStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
+import { gerarSeparacaoDoPedidoSemFalhar } from "@/features/wms/server/pedidos-da-loja";
 import { createKitchenOrdersFromSale } from "@/lib/pedidos/create-orders-from-sale";
 import type { AsaasCheckoutEventType } from "@/schemas/assas";
 import { NextResponse } from "next/server";
@@ -129,6 +130,7 @@ export async function POST(req: Request) {
             kitchenError,
           );
         }
+        await gerarSeparacaoDoPedidoSemFalhar(sale.id);
 
         break;
       }

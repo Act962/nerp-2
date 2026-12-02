@@ -2,6 +2,7 @@ import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Define a thumbnail (foto principal) de um produto — a chave R2 já subida pelo
@@ -32,6 +33,16 @@ export const setProductThumbnail = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      [
+        "produtos",
+        "produto-trocar-foto",
+        "planograma",
+        "catalogo-promocional-editar",
+      ],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.productId, organizationId: context.org.id },
       select: { id: true, images: true },

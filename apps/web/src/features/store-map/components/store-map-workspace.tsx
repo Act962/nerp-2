@@ -10,7 +10,14 @@ import {
 } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { useStore } from "@/features/stores/hooks/use-stores";
-import { ArrowLeft, Map as MapIcon, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Box,
+  Map as MapIcon,
+  Plus,
+  Trash2,
+  WandSparkles,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useDeleteFloorPlan, useFloorPlans } from "../hooks/use-floor-plans";
@@ -76,6 +83,20 @@ export function StoreMapWorkspace({ storeId }: StoreMapWorkspaceProps) {
                 ))}
               </SelectContent>
             </Select>
+          )}
+          <Button asChild variant="outline">
+            <Link href={`/loja-3d/${storeId}/montar`}>
+              <WandSparkles className="size-4" />
+              Montar loja
+            </Link>
+          </Button>
+          {selectedId && (
+            <Button asChild variant="outline">
+              <Link href={`/loja-3d/${storeId}`}>
+                <Box className="size-4" />
+                Loja 3D
+              </Link>
+            </Button>
           )}
           <Button onClick={() => setNewOpen(true)}>
             <Plus className="size-4" />

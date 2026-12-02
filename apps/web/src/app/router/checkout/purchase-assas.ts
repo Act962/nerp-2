@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
 import { constructUrl, getCustomDomain } from "@/lib/utils";
@@ -51,8 +52,6 @@ export const purchaseAssas = base
         )
         .min(1),
       domain: z.string().min(1),
-      email: z.email(),
-      customerId: z.string().min(1),
     }),
   )
   .output(
@@ -60,7 +59,7 @@ export const purchaseAssas = base
       url: z.string().min(1),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const url = process.env.ASSAS_API_URL || "https://api-sandbox.asaas.com/v3";
 
     const organization = await prisma.organization.findUnique({
@@ -75,20 +74,11 @@ export const purchaseAssas = base
       });
     }
 
-    const customer = await prisma.catalogUser.findUnique({
-      where: {
-        id: input.customerId,
-      },
-      include: {
-        customer: true,
-      },
-    });
-
-    if (!customer) {
-      throw errors.NOT_FOUND({
-        message: "Cliente não encontrado!",
-      });
-    }
+    // O comprador é o da sessão, nunca o id enviado.
+    const customer = await requireCatalogCustomer(
+      context.headers,
+      organization.id,
+    );
 
     const productIds = input.products.map((p) => p.id);
     const products = await prisma.product.findMany({
@@ -115,40 +105,45 @@ export const purchaseAssas = base
     const resolved = await resolveManyPrices({
       organizationId: organization.id,
       priceListId: customer.priceListId ?? null,
-      items: input.products.map((p) => ({ productId: p.id, quantity: p.quantity })),
+      items: input.products.map((p) => ({
+        productId: p.id,
+        quantity: p.quantity,
+      })),
     });
 
-    const productItems: ProductItem[] = input.products.map((inputProduct, i) => {
-      const product = products.find((p) => p.id === inputProduct.id)!;
-      const resolvedUnitPrice = resolved[i].unitPrice;
+    const productItems: ProductItem[] = input.products.map(
+      (inputProduct, i) => {
+        const product = products.find((p) => p.id === inputProduct.id)!;
+        const resolvedUnitPrice = resolved[i].unitPrice;
 
-      let image = "";
+        let image = "";
 
-      if (product.thumbnail) {
-        const imageUrl = constructUrl(product.thumbnail);
+        if (product.thumbnail) {
+          const imageUrl = constructUrl(product.thumbnail);
 
-        // Valida se a URL foi construída corretamente
-        try {
-          new URL(imageUrl); // Lança erro se URL for inválida
-          image = imageUrl;
+          // Valida se a URL foi construída corretamente
+          try {
+            new URL(imageUrl); // Lança erro se URL for inválida
+            image = imageUrl;
 
-          console.log(image);
-        } catch (error) {
-          console.error(
-            `Invalid image URL for product ${product.id}:`,
-            imageUrl,
-          );
+            console.log(image);
+          } catch (error) {
+            console.error(
+              `Invalid image URL for product ${product.id}:`,
+              imageUrl,
+            );
+          }
         }
-      }
 
-      return {
-        externalReference: product.id,
-        description: product.description || "",
-        name: product.name.slice(0, 20),
-        quantity: inputProduct.quantity,
-        value: resolvedUnitPrice,
-      };
-    });
+        return {
+          externalReference: product.id,
+          description: product.description || "",
+          name: product.name.slice(0, 20),
+          quantity: inputProduct.quantity,
+          value: resolvedUnitPrice,
+        };
+      },
+    );
 
     const body = {
       billingTypes: ["CREDIT_CARD", "PIX"],
@@ -167,7 +162,6 @@ export const purchaseAssas = base
     } as AssasOptions;
 
     const ACCESS_TOKEN = `$${process.env.ASSAS_ACCESS_TOKEN as string}` || "";
-    console.log("Access Token:", ACCESS_TOKEN);
 
     const response = await fetch(`${url}/checkouts`, {
       method: "POST",

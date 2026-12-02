@@ -55,13 +55,3 @@ export function useRegisterOutput() {
     }),
   );
 }
-
-export function useRegisterAdjustment() {
-  const invalidate = useInvalidateStock();
-  return useMutation(
-    orpc.stocks.create.adjustment.mutationOptions({
-      onSuccess: () => invalidate(),
-      onError: (error) => toast.error(error.message),
-    }),
-  );
-}

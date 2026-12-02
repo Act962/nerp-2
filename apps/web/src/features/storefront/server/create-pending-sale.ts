@@ -61,11 +61,11 @@ export type PendingSaleResult = { saleId: string; saleNumber: number };
 
 async function resolveCustomerId(
   input: CreatePendingSaleInput,
-): Promise<string> {
+): Promise<{ customerId: string; typedName?: string }> {
   // Cliente logado no catálogo: usa o Customer real vinculado ao CatalogUser.
   if (input.customerId) {
-    const catalogUser = await prisma.catalogUser.findUnique({
-      where: { id: input.customerId },
+    const catalogUser = await prisma.catalogUser.findFirst({
+      where: { id: input.customerId, organizationId: input.organizationId },
       include: { customer: true },
     });
     if (!catalogUser?.customer) {
@@ -81,7 +81,7 @@ async function resolveCustomerId(
         data: { phone: contactPhone },
       });
     }
-    return catalogUser.customer.id;
+    return { customerId: catalogUser.customer.id };
   }
 
   // Convidado: reusa o Customer walk-in pelo telefone quando existir, para
@@ -91,18 +91,18 @@ async function resolveCustomerId(
     const existing = phone
       ? await prisma.customer.findFirst({
           where: { organizationId: input.organizationId, phone },
-          select: { id: true },
+          select: { id: true, name: true },
         })
       : null;
 
-    if (existing) {
-      // O cliente pode ter digitado o nome completo desta vez.
-      await prisma.customer.update({
-        where: { id: existing.id },
-        data: { name: input.guest.name },
-      });
-      return existing.id;
-    }
+    // Convidado não altera cadastro: bastaria saber o telefone para trocar o nome de outra pessoa. O nome digitado
+    // vai na observação do pedido.
+    if (existing)
+      return {
+        customerId: existing.id,
+        typedName:
+          existing.name === input.guest.name ? undefined : input.guest.name,
+      };
 
     const created = await prisma.customer.create({
       data: {
@@ -113,7 +113,7 @@ async function resolveCustomerId(
       },
       select: { id: true },
     });
-    return created.id;
+    return { customerId: created.id };
   }
 
   throw new PendingSaleError("CUSTOMER_REQUIRED", "Cliente não informado.");
@@ -122,7 +122,7 @@ async function resolveCustomerId(
 export async function createPendingSale(
   input: CreatePendingSaleInput,
 ): Promise<PendingSaleResult> {
-  const customerId = await resolveCustomerId(input);
+  const { customerId, typedName } = await resolveCustomerId(input);
 
   const productIds = input.products.map((product) => product.id);
   // Produtos sem controle de estoque (trackStock=false) não bloqueiam por
@@ -211,7 +211,10 @@ export async function createPendingSale(
       status: SaleStatus.PENDING_APPROVAL,
       origin: input.origin,
       quoteRequested: input.orcamento === true,
-      notes: input.notes ?? input.defaultSaleNote,
+      notes: [
+        input.notes ?? input.defaultSaleNote,
+        ...(typedName ? [`Nome informado: ${typedName}`] : []),
+      ].join("\n"),
       items: {
         createMany: { data: items },
       },

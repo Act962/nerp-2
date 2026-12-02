@@ -204,6 +204,7 @@ export default async function SubdomainLayout({
             showPrices: settings.showPrices,
             ofertas,
             showCategoryNav: settings.showCategoryNav,
+            hasStore3d: Boolean(settings.store3dStoreId),
           }}
         />
         {/* O `pb` no celular abre espaço para a barra inferior fixa. */}

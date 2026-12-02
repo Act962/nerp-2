@@ -192,6 +192,11 @@ export const PAGE_PERMISSIONS = [
     href: "/colaboradores",
   },
   {
+    key: "station",
+    label: "Station (empresa em 3D)",
+    href: "/station",
+  },
+  {
     key: "ranking",
     label: "Ranking de Equipes",
     href: "/ranking",
@@ -269,6 +274,23 @@ export const ACTION_PERMISSIONS = [
     key: "forca-vendas-aprovar",
     label: "Aprovar e faturar pedidos da Força de Vendas",
   },
+  // Spec estoque-seguranca-repositor: `estoque` só abre as páginas; alterar saldo, foto ou medida exige a ação.
+  { key: "estoque-movimentar", label: "Dar entrada e saída manual no estoque" },
+  { key: "estoque-contar", label: "Contar produtos no inventário" },
+  {
+    key: "estoque-ajustar",
+    label: "Abrir e aplicar inventário e ajustar saldo",
+  },
+  { key: "produto-trocar-foto", label: "Trocar a foto do produto" },
+  { key: "produto-medir", label: "Informar as medidas do produto" },
+  { key: "estoque-repor", label: "Pedir e concluir reposição" },
+  { key: "estoque-entregar", label: "Executar tarefas do depósito (WMS)" },
+  {
+    // Spec wms-p1-ocorrencias: descartar baixa o saldo e vira perda; quem registrou não aprova a própria.
+    key: "estoque-aprovar-perda",
+    label:
+      "Aprovar descarte e recuperar mercadoria com ocorrência (avaria, vencido…)",
+  },
 ] as const;
 
 export type ActionPermissionKey = (typeof ACTION_PERMISSIONS)[number]["key"];
@@ -282,6 +304,35 @@ export const ASSIGNABLE_PERMISSIONS: { key: string; label: string }[] = [
   })),
 ];
 
+const ASSIGNABLE_KEYS = new Set(ASSIGNABLE_PERMISSIONS.map(({ key }) => key));
+
+/**
+ * Separa o que pode ser gravado do que não existe. Chave que o membro já tinha fica, mesmo desconhecida aqui (pode ser
+ * de um módulo de outra versão do sistema): salvar um item não pode apagar os outros.
+ */
+export function sanitizePermissions(
+  requested: readonly string[],
+  current: readonly string[] = [],
+): { permissions: string[]; unknown: string[] } {
+  const held = new Set(current);
+  const unique = [...new Set(requested)];
+  return {
+    permissions: unique.filter(
+      (key) => ASSIGNABLE_KEYS.has(key) || held.has(key),
+    ),
+    unknown: unique.filter(
+      (key) => !ASSIGNABLE_KEYS.has(key) && !held.has(key),
+    ),
+  };
+}
+
+/** Ações que substituem o antigo "quem tem a página Estoque mexe no saldo". */
+export const STOCK_ACTION_KEYS = [
+  "estoque-movimentar",
+  "estoque-contar",
+  "estoque-ajustar",
+] as const;
+
 // Agrupa as permissões atribuíveis pelos MÓDULOS do menu lateral, para o painel
 // de Permissões ficar organizado como a sidebar. A ordem espelha o menu. Inclui
 // chaves de módulos que ainda vivem em outras branches (ex.: caixa, midia-pdv) —
@@ -290,7 +341,10 @@ export const ASSIGNABLE_PERMISSIONS: { key: string; label: string }[] = [
 // chave nova não mapeada cai automaticamente no grupo "Outros".
 export const PERMISSION_GROUPS: { module: string; keys: string[] }[] = [
   { module: "Dashboard", keys: ["dashboard", "dashboard-org"] },
-  { module: "Produtos", keys: ["produtos", "precos"] },
+  {
+    module: "Produtos",
+    keys: ["produtos", "precos", "produto-trocar-foto", "produto-medir"],
+  },
   {
     module: "Frente de caixa",
     keys: [
@@ -310,7 +364,17 @@ export const PERMISSION_GROUPS: { module: string; keys: string[] }[] = [
     module: "Força de Vendas",
     keys: ["forca-vendas", "forca-vendas-gestao", "forca-vendas-aprovar"],
   },
-  { module: "Estoque", keys: ["estoque", "estoque-entrada-processar"] },
+  {
+    module: "Estoque",
+    keys: [
+      "estoque",
+      "estoque-entrada-processar",
+      "estoque-aprovar-perda",
+      ...STOCK_ACTION_KEYS,
+      "estoque-repor",
+      "estoque-entregar",
+    ],
+  },
   { module: "Clientes", keys: ["clientes"] },
   { module: "Fornecedores", keys: ["fornecedores"] },
   { module: "Financeiro", keys: ["financeiro"] },
@@ -341,6 +405,7 @@ export const PERMISSION_GROUPS: { module: string; keys: string[] }[] = [
     ],
   },
   { module: "Colaborador", keys: ["colaboradores"] },
+  { module: "Station", keys: ["station"] },
   { module: "Ranking de Equipes", keys: ["ranking"] },
   { module: "WhatsApp e CRM", keys: ["whatsapp"] },
   { module: "Integrações", keys: ["integracoes"] },

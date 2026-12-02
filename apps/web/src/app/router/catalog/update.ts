@@ -55,6 +55,8 @@ export const updateSettingsCatalog = base
       astroEnabled: z.boolean().optional(),
       categoryDisplay: z.enum(CatalogCategoryDisplay).optional(),
       showOffersButton: z.boolean().optional(),
+      /** Loja 3D (specs/loja-3d.md): a loja cujo mapa vira a Loja 3D. `null` desliga. */
+      store3dStoreId: z.string().nullable().optional(),
       categoryCardColor: z.string().optional(),
       categoryIconColor: z.string().optional(),
       categoryTextColor: z.string().optional(),
@@ -102,6 +104,15 @@ export const updateSettingsCatalog = base
     }
 
     const { id, offerCatalogIds, ...rest } = input;
+
+    // A loja da Loja 3D vem do cliente: só vale loja DESTA organização (specs/loja-3d.md, CA-5).
+    if (input.store3dStoreId) {
+      const store = await prisma.store.findFirst({
+        where: { id: input.store3dStoreId, organizationId: context.org.id },
+        select: { id: true },
+      });
+      if (!store) throw errors.NOT_FOUND({ message: "Loja não encontrada." });
+    }
 
     // Os ids chegam do cliente: só ficam os catálogos promocionais DESTA
     // organização, senão a vitrine exporia o link de outra loja.

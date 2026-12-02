@@ -70,6 +70,12 @@ feature depois de trabalhar em outra coisa.
 - [`whatsapp-crm-campanhas.md`](./whatsapp-crm-campanhas.md) — Port do Órbita (nasaex-wey): atendimento por WhatsApp (API oficial da Meta) + CRM em funil + Campanhas + Agenda + Stars, com o lead amarrado ao `Customer` do ERP · `feat/whatsapp-crm-campanhas` · 🟢 Fases 0–10 feitas · **quem for mesclar: ler a seção "Antes do merge e do deploy" da spec** (ordem das migrations, envs novas, webhook do Stripe)
 
 - [`pdv-leitura-codigo-barras.md`](./pdv-leitura-codigo-barras.md) — **Correção**: PDV perde bipes e não incrementa quantidade na segunda leitura (descarte na reconexão do SSE, erro de scan engolido, 401 mudo, dígitos vazados zerando a quantidade) · `fix/pdv-leitura-codigo-barras` · 🟢 corrigido, aguardando teste do dev
+- [`estoque-seguranca-repositor.md`](./estoque-seguranca-repositor.md) — Segurança do estoque e do repositor: permissão na rota, reposição em três mãos, recontagem cega · 📋 em revisão, **urgente**
+- [`produto-medidas-reais.md`](./produto-medidas-reais.md) — Medidas reais do produto (unidade e caixa): cadastro como fonte única para Loja 3D, planograma, WMS e carga · 📋 em revisão
+- [`station-visao.md`](./station-visao.md) — STATION como negócio: tecnologia para a loja separar e entregar melhor, planos, piloto e o que fica adiado · 📋 em revisão
+- [`station-separacao-de-pedidos.md`](./station-separacao-de-pedidos.md) — Separação de pedidos online na loja: fila, rota dentro da loja, falta e substituição, conferência, etiqueta de cuidado, acompanhamento e avaliação · 📋 em revisão
+- [`station.md`](./station.md) — Station do NERP: a empresa em 3D no lado do produto (motor, decoração, avatar, presença ao vivo, portal para o Órbita) · `feature/W-nerp-wms-galpao-20261103` · 📋 em revisão (SQL proposto em `station-migration.sql`)
+- [`station-galpao.md`](./station-galpao.md) — Galpão, pátio e pontos no Station do NERP, migrados das specs 0134 a 0145 do Órbita Station · 📋 em revisão
 
 ## ERP — Núcleo de varejo (roadmap)
 

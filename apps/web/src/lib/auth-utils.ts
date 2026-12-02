@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { auth } from "./auth";
 import { redirect } from "next/navigation";
 import prisma from "./db";
+import { REQUEST_PATH_HEADER } from "./request-path";
 import {
   canViewPage,
   firstAllowedHref,
@@ -10,13 +11,21 @@ import {
   type PagePermissionKey,
 } from "./permissions";
 
+/** Login que devolve a pessoa para a página que ela tentou abrir (o middleware anota o caminho). */
+async function loginHrefBackHere(): Promise<string> {
+  const requestPath = (await headers()).get(REQUEST_PATH_HEADER);
+  return requestPath && requestPath.startsWith("/") && !requestPath.startsWith("//")
+    ? `/login?redirectTo=${encodeURIComponent(requestPath)}`
+    : "/login";
+}
+
 export const requireAuth = async () => {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
 
   if (!session) {
-    redirect("/login");
+    redirect(await loginHrefBackHere());
   }
 
   return session;
@@ -71,7 +80,7 @@ const resolveActiveOrganization = async (userId: string) => {
 // Owner/Admin sempre passam. Sem member → redireciona.
 export const requirePermission = async (key: PagePermissionKey) => {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/login");
+  if (!session) redirect(await loginHrefBackHere());
 
   const org = await resolveActiveOrganization(session.user.id);
   if (!org) redirect(NO_ORGANIZATION_HREF);

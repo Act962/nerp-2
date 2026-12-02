@@ -7,6 +7,7 @@ import {
   createProductForOrg,
   ProductCreationError,
 } from "@/features/products/server/create-product";
+import { memberHasAction } from "@/lib/org-access";
 
 export const createProduct = base
   .use(requireAuthMiddleware)
@@ -83,9 +84,19 @@ export const createProduct = base
   // )
   .handler(async ({ input, context, errors }) => {
     try {
+      // Estoque de abertura é movimento de estoque: sem a permissão, o produto nasce com saldo zero.
+      const isStockIgnored =
+        input.currentStock > 0 &&
+        !context.isS2S &&
+        !(await memberHasAction(
+          context.org.id,
+          context.user.id,
+          "estoque-movimentar",
+        ));
       const product = await createProductForOrg(
         {
           ...input,
+          currentStock: isStockIgnored ? 0 : input.currentStock,
           categoryId: input.categoryId === "" ? null : input.categoryId,
         },
         { orgId: context.org.id, userId: context.user.id },
@@ -95,6 +106,7 @@ export const createProduct = base
         id: product.id,
         name: product.name,
         slug: product.slug,
+        isStockIgnored,
       };
     } catch (error) {
       // Regras de negócio (ex.: SKU duplicado) viram BAD_REQUEST.

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Conversor de móveis</title>
+<style>body { font: 13px/1.5 system-ui; background: #111; color: #e2e8f0; padding: 16px; white-space: pre; }</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+// Converte os modelos do 3D Warehouse (Collada) em GLB enxuto para o editor: só a parte útil, sem linhas do SketchUp,
+// texturas reduzidas, comprimento no eixo x, base no chão e centro em x/z = 0. Grava pelo servidor local de upload.
+import * as THREE from "three";
+import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+
+const log = (text) => { document.body.textContent += `${text}\n`; window.__log = document.body.textContent; };
+const loader = new ColladaLoader();
+const exporter = new GLTFExporter();
+
+async function load(dir) {
+  const root = (await loader.loadAsync(`modelos/${dir}/model.dae?v=${Date.now()}`)).scene;
+  root.updateMatrixWorld(true);
+  const lines = [];
+  root.traverse((child) => {
+    if (child.isLineSegments || child.isLine || child.isPoints) lines.push(child);
+    if (child.isMesh) {
+      const toStandard = (material) => {
+        const standard = new THREE.MeshStandardMaterial({
+          name: material.name, color: material.color ?? new THREE.Color("#ffffff"), map: material.map ?? null,
+          transparent: material.transparent || material.opacity < 1, opacity: material.opacity ?? 1,
+          side: THREE.DoubleSide, metalness: material.transparent || material.opacity < 1 ? 0.1 : 0.35,
+          roughness: material.transparent || material.opacity < 1 ? 0.05 : 0.45,
+        });
+        return standard;
+      };
+      child.material = Array.isArray(child.material) ? child.material.map(toStandard) : toStandard(child.material);
+    }
+  });
+  lines.forEach((line) => line.parent.remove(line));
+  // Detalhe menor que 1,5 cm (furos da cremalheira, parafusos) não aparece no editor e pesa muito.
+  const tiny = [];
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    const box = new THREE.Box3().setFromObject(child);
+    if (box.getSize(new THREE.Vector3()).length() < 0.015) tiny.push(child);
+  });
+  tiny.forEach((mesh) => mesh.parent.remove(mesh));
+  // Espera as imagens das texturas; a que não abrir em 10 s sai (o material fica só com a cor).
+  const materials = [];
+  root.traverse((child) => { if (child.isMesh) materials.push(...(Array.isArray(child.material) ? child.material : [child.material])); });
+  const isReady = (image) => image && (image.complete ?? true) && (image.naturalWidth ?? image.width ?? 0) > 0;
+  const started = Date.now();
+  while (Date.now() - started < 10000 && materials.some((material) => material.map && !isReady(material.map.image))) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  materials.forEach((material) => { if (material.map && !isReady(material.map.image)) { material.map = null; material.needsUpdate = true; } });
+  return root;
+}
+const findNode = (root, name) => { let found = null; root.traverse((child) => { if (!found && child.name === name) found = child; }); return found; };
+
+/** A peça na posição do mundo, girada para o comprimento ficar em x, base no chão e centro na origem. */
+function bake(node, name, forceTurn = null) {
+  const clone = node.clone(true);
+  clone.matrixAutoUpdate = false;
+  clone.matrix.copy(node.matrixWorld);
+  const holder = new THREE.Group();
+  holder.add(clone);
+  holder.updateMatrixWorld(true);
+  let size = new THREE.Box3().setFromObject(holder).getSize(new THREE.Vector3());
+  holder.rotation.y = forceTurn ?? (size.z > size.x ? Math.PI / 2 : 0);
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder);
+  const center = box.getCenter(new THREE.Vector3());
+  holder.position.set(-center.x, -box.min.y, -center.z);
+  const outer = new THREE.Group();
+  outer.name = name;
+  outer.add(holder);
+  outer.updateMatrixWorld(true);
+  size = new THREE.Box3().setFromObject(outer).getSize(new THREE.Vector3());
+  return { object: outer, size };
+}
+
+/**
+ * Junta as malhas de cada "unidade" por material (menos nós e menos vértices repetidos). `unitsOf` diz quais nós
+ * continuam separados (as prateleiras da gôndola, para escolher quantas mostrar); o resto vira uma unidade só.
+ */
+function optimize(part, unitsOf = null) {
+  return { raw: unitsOf ? null : part, optimized: optimizeParts(part, unitsOf) };
+}
+function optimizeParts(part, unitsOf = null) {
+  const outer = part.object;
+  outer.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(outer.matrixWorld).invert();
+  const units = unitsOf ? unitsOf(outer) : [outer];
+  const result = new THREE.Group();
+  result.name = outer.name;
+  for (const unit of units) {
+    const buckets = new Map();
+    unit.traverse((child) => {
+      if (!child.isMesh || !child.visible) return;
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      const geometry = child.geometry.clone();
+      geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, child.matrixWorld));
+      const groups = geometry.groups.length ? geometry.groups : [{ start: 0, count: geometry.index ? geometry.index.count : geometry.attributes.position.count, materialIndex: 0 }];
+      for (const group of groups) {
+        const material = materials[group.materialIndex ?? 0] ?? materials[0];
+        const key = `${material.color.getHexString()}|${material.map?.uuid ?? ""}|${material.opacity}`;
+        let piece = geometry.index ? geometry.toNonIndexed() : geometry;
+        // só o trecho deste material
+        const start = geometry.index ? group.start : group.start;
+        const count = group.count;
+        const sliced = new THREE.BufferGeometry();
+        for (const name of ["position", "normal", "uv"]) {
+          const attribute = piece.getAttribute(name);
+          if (!attribute) continue;
+          const size = attribute.itemSize;
+          sliced.setAttribute(name, new THREE.BufferAttribute(attribute.array.slice(start * size, (start + count) * size), size));
+        }
+        if (!sliced.getAttribute("uv")) sliced.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((count) * 2), 2));
+        if (!sliced.getAttribute("normal")) sliced.computeVertexNormals();
+        if (!buckets.has(key)) buckets.set(key, { material, geometries: [] });
+        buckets.get(key).geometries.push(sliced);
+      }
+    });
+    const unitGroup = new THREE.Group();
+    unitGroup.name = unit === outer ? `${outer.name}-body` : unit.name;
+    for (const { material, geometries } of buckets.values()) {
+      const merged = mergeVertices(mergeGeometries(geometries, false), 1e-4);
+      unitGroup.add(new THREE.Mesh(merged, material));
+    }
+    result.add(unitGroup);
+  }
+  return { object: result, size: part.size };
+}
+const gondolaUnits = (outer) => {
+  const holder = outer.children[0];
+  const node = holder.children[0];
+  return node.children.filter((child) => { let has = false; child.traverse((part) => { if (part.isMesh) has = true; }); return has; });
+};
+
+async function exportParts(parts) {
+  const scene = new THREE.Scene();
+  parts.forEach((part) => scene.add(part.object.clone(true)));
+  return exporter.parseAsync(scene, { binary: true, maxTextureSize: 512, onlyVisible: true });
+}
+async function save(key, parts) {
+  // Guarda a menor: juntar ajuda quase sempre, mas peça repetida (instâncias) fica maior juntada.
+  const optimizedBuffer = await exportParts(parts.map((part) => part.optimized));
+  const rawBuffer = parts.every((part) => part.raw) ? await exportParts(parts.map((part) => part.raw)) : null;
+  const buffer = rawBuffer && rawBuffer.byteLength < optimizedBuffer.byteLength ? rawBuffer : optimizedBuffer;
+  parts = parts.map((part) => part.optimized);
+  const response = await fetch(`http://127.0.0.1:8766/${key}.glb`, { method: "PUT", body: buffer });
+  const sizes = parts.map((part) => `${part.object.name} ${part.size.x.toFixed(2)}×${part.size.y.toFixed(2)}×${part.size.z.toFixed(2)}`).join(" · ");
+  log(`${key}: ${(buffer.byteLength / 1024).toFixed(0)} KB · ${response.status} · ${sizes}`);
+}
+
+const jobs = [
+  ["gondola", async () => {
+    const root = await load("gondola-central");
+    return [optimize(bake(findNode(root, "_3__Island_Gondola"), "module", 0), gondolaUnits), optimize(bake(findNode(root, "End_Gondola"), "end", 0), gondolaUnits)];
+  }],
+  ["geladeira-refrimate", async () => { const root = await load("geladeira"); return [optimize(bake(findNode(root, "group_1"), "module", Math.PI / 2))]; }],
+  ["ilha-fernando", async () => [optimize(bake(await load("ilha"), "model"))]],
+  ["caixa-olympia-a", async () => [optimize(bake(await load("caixas/olympia-a"), "model"))]],
+  ["caixa-olympia-nssm", async () => [optimize(bake(await load("caixas/olympia-nssm"), "model"))]],
+  ["caixa-deck", async () => [optimize(bake(await load("caixas/kasa"), "model"))]],
+  ["caixa-eric", async () => [optimize(bake(await load("caixas/eric"), "model"))]],
+  ["caixa-nicolas", async () => [optimize(bake(await load("caixas/nicolas"), "model"))]],
+  ["caixa-alessandra", async () => [optimize(bake(await load("caixas/alessandra"), "model"))]],
+  ["freezer-ilha", async () => [optimize(bake(await load("freezers/nicolas"), "model"))]],
+  ["freezer-venax", async () => [optimize(bake(await load("freezers/venax"), "model"))]],
+  ["freezer-metalfrio", async () => [optimize(bake(await load("freezers/metalfrio"), "model"))]],
+  ["freezer-a", async () => [optimize(bake(await load("freezers/a"), "model"))]],
+  ["freezer-b", async () => [optimize(bake(await load("freezers/b"), "model"))]],
+  ["balcao-cubas", async () => [optimize(bake(await load("balcoes/trcd"), "model"))]],
+  ["balcao-prateleiras", async () => [optimize(bake(await load("balcoes/trpd"), "model"))]],
+  ["balcao-gancheira", async () => [optimize(bake(await load("balcoes/trgd"), "model"))]],
+  ["balcao-carnes", async () => [optimize(bake(await load("balcoes/kit817"), "model"))]],
+  // Carrinho da Loja 3D: só um dos carrinhos da fileira do modelo (o arquivo traz 20 e uma pessoa).
+  ["carrinho", async () => { const root = await load("carrinho"); return [optimize(bake(findNode(root, "group_1"), "model"))]; }],
+];
+// `?only=chave` converte só um modelo (os outros já estão no app).
+const only = new URLSearchParams(location.search).get("only");
+for (const [key, build] of jobs.filter(([key]) => !only || key === only)) {
+  try { await save(key, await build()); } catch (error) { log(`${key}: ERRO ${error.message}`); }
+}
+log("FIM");
+</script>
+</body>
+</html>

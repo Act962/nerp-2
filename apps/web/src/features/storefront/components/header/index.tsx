@@ -43,6 +43,7 @@ import { constructUrl } from "@/hooks/use-construct-url";
 import { cn } from "@/lib/utils";
 import { currencyFormatter } from "@/utils/currency-formatter";
 import { BotaoDeOfertas } from "../botao-de-ofertas";
+import { Store3dEntry } from "@/features/store-3d/components/store-3d-entry";
 import { ItemRequested } from "./item-requested";
 
 interface Settings {
@@ -58,6 +59,8 @@ interface Settings {
   ofertas: OfertaDaVitrine[];
   /** "Navegue por categoria" ligado: sem a seção, o atalho Categorias não tem para onde ir. */
   showCategoryNav: boolean;
+  /** Loja 3D ligada no catálogo (specs/loja-3d.md): mostra o botão de entrar. */
+  hasStore3d: boolean;
 }
 
 interface HeaderProps {
@@ -383,13 +386,15 @@ export function Header({ settings }: HeaderProps) {
               Sobre nós
             </Link>
 
-            <div className="ml-auto">
+            <div className="ml-auto flex items-center gap-2">
+              {settings.hasStore3d && <Store3dEntry tema={tema} />}
               <BotaoDeOfertas ofertas={settings.ofertas} tema={tema} />
             </div>
           </div>
         </nav>
       </header>
 
+      {settings.hasStore3d && <Store3dEntry tema={tema} flutuante />}
       <BarraInferior
         tema={tema}
         tintaDoTema={tintaDoTema}

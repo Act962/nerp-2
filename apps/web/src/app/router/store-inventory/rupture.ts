@@ -2,6 +2,7 @@ import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Rupturas por loja: overrides StoreProduct com estoque abaixo do mínimo. Usa o
@@ -49,6 +50,7 @@ export const setClearance = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(context, ["precos"]);
     const store = await prisma.store.findFirst({
       where: { id: input.storeId, organizationId: context.org.id },
       select: { id: true },

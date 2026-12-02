@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Aperture,
+  Warehouse,
+  Orbit,
   BookImage,
   Box,
   Briefcase,
@@ -219,6 +221,18 @@ const navigation: NavItem[] = [
             icon: ClipboardList,
           },
         ],
+      },
+      {
+        name: "WMS",
+        href: "/wms",
+        icon: Warehouse,
+        permission: "estoque",
+      },
+      {
+        name: "Station 3D",
+        href: "/station",
+        icon: Orbit,
+        permission: "station",
       },
       {
         name: "Catálogo Online",

@@ -23,7 +23,7 @@ export const updatePlanogram = base
     const { id, releaseAt, ...rest } = input;
 
     const planogram = await prisma.planogram.findFirst({
-      where: { id, organizationId: context.org.id },
+      where: { id, organizationId: context.org.id, purpose: "LOJA" },
       select: { id: true },
     });
     if (!planogram) {

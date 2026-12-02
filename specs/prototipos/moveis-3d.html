@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Móveis da loja 3D</title>
+<style>
+  :root { --bg: #2b2d33; --ink: #f1f5f9; --mute: #94a3b8; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  .bar { position: fixed; left: 16px; top: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; right: 16px; }
+  .bar b { font-size: 15px; margin-right: 8px; }
+  .bar button { background: rgba(255,255,255,.08); color: var(--ink); border: 1px solid rgba(255,255,255,.15); border-radius: 999px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  .bar button.on { background: #f1f5f9; color: #0f172a; }
+  .tag { position: fixed; transform: translate(-50%, 0); font-size: 12px; font-weight: 600; color: #e2e8f0; background: rgba(15,23,42,.65); padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="bar">
+  <b>Móveis da loja</b>
+  <button id="v-iso" class="on">3D</button>
+  <button id="v-top">Planta</button>
+  <button id="v-floor">Fundo: escuro</button>
+</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+// ---------- cena ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#2b2d33");
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(-14, 15, 17);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(1, 0, 1);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI / 2.1;
+
+scene.add(new THREE.HemisphereLight("#ffffff", "#3a3d45", 0.9));
+const sun = new THREE.DirectionalLight("#ffffff", 2.2);
+sun.position.set(-8, 16, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
+sun.shadow.bias = -0.0004;
+sun.shadow.radius = 4;
+scene.add(sun);
+
+const floorMat = new THREE.MeshStandardMaterial({ color: "#2b2d33", roughness: 0.95 });
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// ---------- materiais ----------
+const mat = {
+  black: new THREE.MeshStandardMaterial({ color: "#1c1f26", metalness: 0.55, roughness: 0.42 }),
+  graphite: new THREE.MeshStandardMaterial({ color: "#3a3f4a", metalness: 0.5, roughness: 0.4 }),
+  steel: new THREE.MeshStandardMaterial({ color: "#c9ced6", metalness: 0.85, roughness: 0.25 }),
+  white: new THREE.MeshStandardMaterial({ color: "#eef0f3", metalness: 0.15, roughness: 0.38 }),
+  lightGray: new THREE.MeshStandardMaterial({ color: "#d5d9df", metalness: 0.3, roughness: 0.35 }),
+  rubber: new THREE.MeshStandardMaterial({ color: "#16181d", roughness: 0.9 }),
+  glass: new THREE.MeshStandardMaterial({ color: "#cfeaff", metalness: 0.1, roughness: 0.03, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
+  screen: new THREE.MeshStandardMaterial({ color: "#0b1220", emissive: "#2a5bd7", emissiveIntensity: 0.6, roughness: 0.2 }),
+  ledWhite: new THREE.MeshStandardMaterial({ color: "#ffffff", emissive: "#ffffff", emissiveIntensity: 1.6 }),
+  wood: new THREE.MeshStandardMaterial({ color: "#b98a52", roughness: 0.8 }),
+};
+const painted = (color, metalness = 0.45, roughness = 0.38) =>
+  new THREE.MeshStandardMaterial({ color, metalness, roughness });
+
+function canvasTexture(width, height, draw, repeat) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  draw(canvas.getContext("2d"), width, height);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  if (repeat) { texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.repeat.set(...repeat); }
+  return texture;
+}
+
+// Fundo perfurado da gôndola (painel de metal com furinhos).
+function perforated(color) {
+  const map = canvasTexture(64, 64, (ctx, w, h) => {
+    ctx.fillStyle = color; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    for (let y = 8; y < h; y += 16) for (let x = 8; x < w; x += 16) { ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill(); }
+  }, [1, 1]);
+  return map;
+}
+
+const mesh = (geometry, material, parent, x = 0, y = 0, z = 0) => {
+  const object = new THREE.Mesh(geometry, material);
+  object.position.set(x, y, z);
+  object.castShadow = true; object.receiveShadow = true;
+  parent.add(object);
+  return object;
+};
+const rbox = (w, h, d, r = 0.01) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2));
+
+// ---------- produtos (instanciados: milhares sem pesar) ----------
+const PRODUCT_COLORS = ["#d62828", "#f77f00", "#fcbf49", "#2a9d8f", "#264653", "#e76f51", "#3a86ff", "#8338ec", "#06d6a0", "#ef476f", "#ffffff", "#118ab2", "#8ac926", "#ffca3a"];
+const labelTexture = canvasTexture(64, 96, (ctx, w, h) => {
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(0, h * 0.62, w, h * 0.12);
+  ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(w * 0.18, h * 0.22, w * 0.64, h * 0.28);
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(w * 0.25, h * 0.3, w * 0.5, h * 0.05); ctx.fillRect(w * 0.25, h * 0.39, w * 0.35, h * 0.04);
+});
+const productKinds = {
+  box: { geometry: rbox(1, 1, 1, 0.06), material: new THREE.MeshStandardMaterial({ map: labelTexture, roughness: 0.55 }) },
+  bottle: { geometry: (() => {
+    const points = [[0, 0], [0.42, 0], [0.48, 0.05], [0.48, 0.55], [0.36, 0.72], [0.18, 0.82], [0.17, 1]].map(([x, y]) => new THREE.Vector2(x, y));
+    const geometry = new THREE.LatheGeometry(points, 14); geometry.translate(0, -0.5, 0); return geometry;
+  })(), material: new THREE.MeshPhysicalMaterial({ roughness: 0.15, metalness: 0, clearcoat: 1, transmission: 0.25, transparent: true, opacity: 0.92 }) },
+  can: { geometry: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), material: new THREE.MeshStandardMaterial({ metalness: 0.7, roughness: 0.3, map: labelTexture }) },
+};
+const productBuffers = { box: [], bottle: [], can: [] };
+let seed = 7;
+const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+/** Enche um trecho de prateleira: x0..x1 ao longo, em `z` (frente), sobre `y`. `parent` define a posição no mundo. */
+function fillShelf(parent, { x0, x1, y, z, depth, maxHeight, kind = null, facing = 1 }) {
+  let x = x0;
+  while (x < x1 - 0.06) {
+    const type = kind ?? (rand() < 0.55 ? "box" : rand() < 0.6 ? "bottle" : "can");
+    const width = type === "box" ? 0.08 + rand() * 0.1 : type === "bottle" ? 0.08 : 0.07;
+    const height = Math.min(maxHeight, type === "box" ? 0.14 + rand() * 0.16 : type === "bottle" ? 0.24 + rand() * 0.1 : 0.12);
+    const facings = 1 + Math.floor(rand() * 3);
+    const color = new THREE.Color(PRODUCT_COLORS[Math.floor(rand() * PRODUCT_COLORS.length)]);
+    for (let f = 0; f < facings && x + width < x1; f++) {
+      for (let back = 0; back < Math.max(1, Math.floor(depth / (width + 0.01))); back++) {
+        const matrix = new THREE.Matrix4().compose(
+          new THREE.Vector3(x + width / 2, y + height / 2, z - facing * (back * (width + 0.01) + width / 2)),
+          facing > 0 ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI),
+          new THREE.Vector3(width, height, type === "box" ? width * 0.7 : width),
+        );
+        productBuffers[type].push({ parent, matrix, color });
+      }
+      x += width + 0.008;
+    }
+    x += 0.01;
+  }
+}
+function flushProducts() {
+  for (const [type, items] of Object.entries(productBuffers)) {
+    if (!items.length) continue;
+    const kind = productKinds[type];
+    const instanced = new THREE.InstancedMesh(kind.geometry, kind.material, items.length);
+    instanced.castShadow = true; instanced.receiveShadow = true;
+    items.forEach((item, index) => {
+      item.parent.updateWorldMatrix(true, false);
+      instanced.setMatrixAt(index, new THREE.Matrix4().multiplyMatrices(item.parent.matrixWorld, item.matrix));
+      instanced.setColorAt(index, item.color);
+    });
+    scene.add(instanced);
+  }
+}
+
+// ---------- testeira (logo/categoria) ----------
+function headerTexture(text, background, ink = "#ffffff") {
+  return canvasTexture(1024, 160, (ctx, w, h) => {
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, background); gradient.addColorStop(1, new THREE.Color(background).multiplyScalar(0.75).getStyle());
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = ink; ctx.font = "800 84px Inter, system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, w / 2, h / 2 + 4, w - 60);
+  });
+}
+
+// ---------- GÔNDOLA (parede ou dupla, com pontas) ----------
+/**
+ * length: comprimento (m) · height: altura (m) · shelves: prateleiras por lado · double: frente e verso
+ * color: cor da estrutura · accent: cor da régua de preço · header: texto da testeira · endCaps: pontas
+ */
+function gondola({ length = 4, height = 1.8, shelves = 5, double = false, color = "#1c1f26", accent = "#2b4fd8", header = null, headerColor = "#2b4fd8", endCaps = false, shelfColor = "#d5d9df" }) {
+  const group = new THREE.Group();
+  const structure = painted(color, 0.55, 0.42);
+  const shelfMat = painted(shelfColor, 0.4, 0.35);
+  const accentMat = painted(accent, 0.3, 0.35);
+  const back = new THREE.MeshStandardMaterial({ map: perforated(color), metalness: 0.4, roughness: 0.5 });
+  const moduleCount = Math.max(1, Math.round(length / 1));
+  const moduleW = length / moduleCount;
+  const sideDepth = 0.45, baseDepth = 0.55, spine = 0.06;
+  const sides = double ? [1, -1] : [1];
+  const totalDepth = double ? baseDepth * 2 + spine : baseDepth + spine;
+  const zOf = (side) => (double ? side * spine / 2 : spine / 2);
+
+  // painel central perfurado
+  const panel = mesh(new THREE.BoxGeometry(length, height - 0.1, 0.03), back, group, 0, (height - 0.1) / 2 + 0.1, double ? 0 : 0);
+  panel.material.map.repeat.set(length * 4, (height - 0.1) * 4);
+  // colunas (montantes) em cada divisão de módulo
+  for (let i = 0; i <= moduleCount; i++) {
+    const x = -length / 2 + i * moduleW;
+    mesh(rbox(0.045, height, spine + 0.02, 0.006), structure, group, x, height / 2, 0);
+    // pé em L de cada lado, com sapata
+    for (const side of sides) {
+      mesh(rbox(0.045, 0.07, baseDepth + 0.02, 0.008), structure, group, x, 0.035, side * (baseDepth / 2 + spine / 2));
+      mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.02, 10), mat.rubber, group, x, 0.01, side * (baseDepth + spine / 2 - 0.02));
+    }
+  }
+  // rodapé e base de cada lado
+  for (const side of sides) {
+    const z0 = zOf(side);
+    mesh(rbox(length + 0.02, 0.12, baseDepth, 0.012), structure, group, 0, 0.06, z0 + side * baseDepth / 2);
+    // pés da base (mãos-francesas)
+    for (let i = 0; i <= moduleCount; i++) {
+      const x = -length / 2 + i * moduleW;
+      const bracket = mesh(rbox(0.035, 0.05, baseDepth, 0.005), structure, group, x, 0.14, z0 + side * baseDepth / 2);
+    }
+    // prateleiras: a de baixo é a base; as outras, mais rasas
+    const usable = height - 0.32;
+    for (let level = 0; level < shelves; level++) {
+      const y = level === 0 ? 0.13 : 0.13 + (usable * level) / (shelves - 0.4);
+      const depth = level === 0 ? baseDepth : sideDepth - level * 0.015;
+      for (let m = 0; m < moduleCount; m++) {
+        const xCenter = -length / 2 + moduleW * (m + 0.5);
+        if (level > 0) {
+          mesh(rbox(moduleW - 0.05, 0.022, depth, 0.008), shelfMat, group, xCenter, y, z0 + side * depth / 2);
+          // mãos-francesas da prateleira
+          for (const dx of [-1, 1]) {
+            const arm = mesh(new THREE.BoxGeometry(0.012, 0.06, depth * 0.9), structure, group, xCenter + dx * (moduleW / 2 - 0.035), y - 0.035, z0 + side * depth * 0.45);
+          }
+        }
+        // régua de preço na frente, com etiquetas
+        mesh(rbox(moduleW - 0.05, 0.04, 0.012, 0.004), accentMat, group, xCenter, y + 0.006, z0 + side * (depth + 0.006));
+        for (let t = 0; t < 3; t++) {
+          if (rand() < 0.35) continue;
+          mesh(new THREE.BoxGeometry(0.07, 0.03, 0.002), mat.white, group, xCenter - moduleW / 3 + t * moduleW / 3, y + 0.006, z0 + side * (depth + 0.013));
+        }
+        const nextY = level === shelves - 1 ? height - 0.12 : 0.13 + (usable * (level + 1)) / (shelves - 0.4);
+        fillShelf(group, {
+          x0: xCenter - moduleW / 2 + 0.04, x1: xCenter + moduleW / 2 - 0.04,
+          y: y + 0.012, z: z0 + side * (depth - 0.02), depth: Math.min(depth, 0.3),
+          maxHeight: nextY - y - 0.06, facing: side,
+        });
+      }
+    }
+  }
+  // produtos do verso precisam olhar para trás: fillShelf usa z para a frente, então espelhamos o grupo depois? Simples: no lado -1 o fill acima
+  // já cai no lado de trás (z negativo) com profundidade invertida; ajustamos abaixo.
+  // testeira
+  if (header) {
+    const tex = headerTexture(header, headerColor);
+    const plate = mesh(rbox(length, 0.26, double ? 0.08 : 0.05, 0.02), [structure, structure, structure, structure, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.4 }), new THREE.MeshStandardMaterial({ map: double ? tex : null, color: double ? "#fff" : color, roughness: 0.4 })], group, 0, height + 0.15, 0);
+    plate.geometry.groups.length || 0;
+  }
+  // pontas de gôndola
+  if (endCaps) {
+    for (const end of [-1, 1]) {
+      const capW = totalDepth;
+      const cap = gondolaCap({ width: capW, height: height - 0.1, color, accent, shelfColor });
+      cap.rotation.y = end * Math.PI / 2;
+      cap.position.set(end * (length / 2 + 0.03), 0, 0);
+      group.add(cap);
+    }
+  }
+  return group;
+}
+
+function gondolaCap({ width, height, color, accent, shelfColor }) {
+  const group = new THREE.Group();
+  const structure = painted(color, 0.55, 0.42);
+  const shelfMat = painted(shelfColor, 0.4, 0.35);
+  const accentMat = painted(accent, 0.3, 0.35);
+  const depth = 0.42;
+  mesh(new THREE.BoxGeometry(width, height, 0.03), new THREE.MeshStandardMaterial({ map: perforated(color), metalness: 0.4, roughness: 0.5 }), group, 0, height / 2, 0);
+  for (const x of [-width / 2, width / 2]) mesh(rbox(0.045, height, 0.06, 0.006), structure, group, x, height / 2, 0);
+  mesh(rbox(width, 0.12, depth + 0.08, 0.012), structure, group, 0, 0.06, (depth + 0.08) / 2);
+  for (let level = 0; level < 4; level++) {
+    const y = 0.13 + level * (height - 0.3) / 3.6;
+    if (level > 0) mesh(rbox(width - 0.05, 0.022, depth, 0.008), shelfMat, group, 0, y, depth / 2);
+    mesh(rbox(width - 0.05, 0.04, 0.012, 0.004), accentMat, group, 0, y + 0.006, depth + 0.01);
+    fillShelf(group, { x0: -width / 2 + 0.04, x1: width / 2 - 0.04, y: y + 0.012, z: depth - 0.02, depth: 0.28, maxHeight: (height - 0.3) / 3.6 - 0.06 });
+  }
+  return group;
+}
+
+// ---------- GELADEIRA VERTICAL (portas de vidro) ----------
+function fridge({ doors = 4, height = 2.1, color = "#eef1f4", header = "BEBIDAS GELADAS", headerColor = "#1e88e5" }) {
+  const group = new THREE.Group();
+  const doorW = 0.68, width = doors * doorW + 0.08, depth = 0.85;
+  const body = painted(color, 0.25, 0.35);
+  // gabinete oco: fundo, laterais, teto e piso
+  mesh(rbox(width, height, 0.05, 0.02), body, group, 0, height / 2, -depth + 0.025);
+  for (const end of [-1, 1]) mesh(rbox(0.05, height, depth, 0.02), body, group, end * (width / 2 - 0.025), height / 2, -depth / 2);
+  mesh(rbox(width, 0.3, depth, 0.02), body, group, 0, height - 0.15, -depth / 2);
+  mesh(rbox(width, 0.18, depth, 0.02), body, group, 0, 0.09, -depth / 2);
+  // interior iluminado
+  mesh(new THREE.BoxGeometry(width - 0.12, height - 0.5, 0.01), new THREE.MeshStandardMaterial({ color: "#eef6ff", emissive: "#d9ecff", emissiveIntensity: 0.55 }), group, 0, height / 2 - 0.06, -depth + 0.06);
+  mesh(new THREE.BoxGeometry(width - 0.12, 0.025, 0.025), mat.ledWhite, group, 0, height - 0.32, -0.06);
+  for (const d of [...Array(doors - 1).keys()]) mesh(new THREE.BoxGeometry(0.04, height - 0.5, depth - 0.1), body, group, -width / 2 + 0.04 + doorW * (d + 1), height / 2 - 0.06, -depth / 2);
+  for (let level = 0; level < 5; level++) {
+    const y = 0.2 + level * 0.32;
+    mesh(new THREE.BoxGeometry(width - 0.12, 0.012, depth - 0.12), painted("#cbd2da", 0.6, 0.3), group, 0, y, -depth / 2);
+    fillShelf(group, { x0: -width / 2 + 0.08, x1: width / 2 - 0.08, y: y + 0.01, z: -0.08, depth: 0.55, maxHeight: 0.27, kind: level % 2 ? "bottle" : "can" });
+  }
+  // portas: moldura preta, vidro, puxador
+  for (let d = 0; d < doors; d++) {
+    const x = -width / 2 + 0.04 + doorW * (d + 0.5);
+    const frameH = height - 0.42;
+    const frame = new THREE.Group(); frame.position.set(x, 0.18 + frameH / 2, 0.012); group.add(frame);
+    for (const [w, h, fx, fy] of [[doorW, 0.05, 0, frameH / 2 - 0.025], [doorW, 0.05, 0, -frameH / 2 + 0.025], [0.05, frameH, -doorW / 2 + 0.025, 0], [0.05, frameH, doorW / 2 - 0.025, 0]])
+      mesh(rbox(w, h, 0.04, 0.008), mat.black, frame, fx, fy, 0);
+    mesh(new THREE.BoxGeometry(doorW - 0.08, frameH - 0.08, 0.008), mat.glass, frame, 0, 0, 0);
+    mesh(rbox(0.025, 0.7, 0.04, 0.01), mat.steel, frame, doorW / 2 - 0.08, 0, 0.04);
+  }
+  // luminoso no topo
+  const tex = headerTexture(header, headerColor);
+  const canopy = painted(headerColor, 0.2, 0.35);
+  mesh(rbox(width + 0.04, 0.3, 0.22, 0.05), [canopy, canopy, canopy, canopy, new THREE.MeshStandardMaterial({ map: tex, emissive: "#ffffff", emissiveMap: tex, emissiveIntensity: 0.55 }), canopy], group, 0, height + 0.05, 0.02);
+  // rodapé
+  mesh(rbox(width - 0.02, 0.16, 0.05, 0.01), mat.graphite, group, 0, 0.08, 0.01);
+  return group;
+}
+
+// ---------- ILHA REFRIGERADA (freezer horizontal com tampa de vidro) ----------
+function freezerIsland({ length = 3.2, width = 1.1, color = "#eef1f4", accent = "#2b4fd8" }) {
+  const group = new THREE.Group();
+  const body = painted(color, 0.25, 0.35);
+  const h = 0.86, wall = 0.07;
+  // cuba oca: fundo, laterais e cabeceiras
+  mesh(rbox(length, 0.5, width, 0.05), body, group, 0, 0.31, 0);
+  for (const side of [-1, 1]) mesh(rbox(length, h - 0.06, wall, 0.03), body, group, 0, (h - 0.06) / 2 + 0.06, side * (width / 2 - wall / 2));
+  for (const end of [-1, 1]) mesh(rbox(wall, h - 0.06, width, 0.03), body, group, end * (length / 2 - wall / 2), (h - 0.06) / 2 + 0.06, 0);
+  mesh(rbox(length - 0.04, 0.08, width - 0.04, 0.02), mat.graphite, group, 0, 0.04, 0);
+  // para-choque e etiqueta
+  for (const side of [-1, 1]) mesh(rbox(length + 0.02, 0.05, 0.03, 0.015), painted(accent, 0.3, 0.4), group, 0, 0.55, side * (width / 2 + 0.01));
+  mesh(new THREE.BoxGeometry(0.16, 0.06, 0.005), painted("#facc15", 0.1, 0.5), group, -length / 2 + 0.25, h - 0.12, width / 2 + 0.003);
+  // fundo da cuba iluminado e produtos deitados
+  mesh(new THREE.BoxGeometry(length - 0.16, 0.01, width - 0.16), new THREE.MeshStandardMaterial({ color: "#e8f4ff", emissive: "#cfe8ff", emissiveIntensity: 0.35 }), group, 0, 0.57, 0);
+  for (let row = 0; row < 3; row++)
+    fillShelf(group, { x0: -length / 2 + 0.12, x1: length / 2 - 0.12, y: 0.58, z: -width / 2 + 0.12 + (row + 1) * (width - 0.24) / 3, depth: (width - 0.24) / 3 - 0.02, maxHeight: 0.14, kind: "box" });
+  // tampas de vidro corrediças, em dois trilhos
+  const lids = Math.max(2, Math.round(length / 0.8));
+  for (let i = 0; i < lids; i++) {
+    const lidW = (length - 0.1) / lids;
+    const x = -length / 2 + 0.05 + lidW * (i + 0.5);
+    const lid = new THREE.Group(); lid.position.set(x + (i % 2 ? 0.08 : 0), h + (i % 2 ? 0.015 : 0), 0); group.add(lid);
+    mesh(new THREE.BoxGeometry(lidW, 0.008, width - 0.1), mat.glass, lid, 0, 0, 0);
+    for (const side of [-1, 1]) mesh(rbox(lidW, 0.02, 0.025, 0.006), mat.graphite, lid, 0, 0, side * (width / 2 - 0.06));
+    mesh(rbox(0.12, 0.015, 0.03, 0.006), mat.graphite, lid, -lidW / 2 + 0.1, 0.01, 0);
+  }
+  // borda de cima
+  for (const side of [-1, 1]) mesh(rbox(length, 0.03, 0.09, 0.01), mat.graphite, group, 0, h - 0.01, side * (width / 2 - 0.045));
+  return group;
+}
+
+// ---------- ILHA PROMOCIONAL (palete + pirâmide + placa) ----------
+function promoIsland({ size = 1.2, text = "OFERTA", color = "#e11d48" }) {
+  const group = new THREE.Group();
+  // palete
+  for (const z of [-0.45, 0, 0.45]) mesh(new THREE.BoxGeometry(size, 0.09, 0.1), mat.wood, group, 0, 0.045, z * size / 1.2);
+  mesh(new THREE.BoxGeometry(size, 0.025, size), mat.wood, group, 0, 0.1, 0);
+  // caixas em degraus
+  const boxMat = new THREE.MeshStandardMaterial({ map: canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = "#c58b4c"; ctx.fillRect(0, 0, w, h); ctx.fillStyle = color; ctx.fillRect(0, h * 0.35, w, h * 0.3); ctx.fillStyle = "#fff"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center"; ctx.fillText("PROMO", w / 2, h / 2 + 8);
+  }), roughness: 0.75 });
+  let y = 0.11;
+  for (let layer = 0; layer < 4; layer++) {
+    const count = 4 - layer, box = 0.27;
+    for (let i = 0; i < count; i++) for (let j = 0; j < count; j++)
+      mesh(rbox(box, 0.22, box, 0.01), boxMat, group, (i - (count - 1) / 2) * (box + 0.01), y + 0.11, (j - (count - 1) / 2) * (box + 0.01));
+    y += 0.23;
+  }
+  // placa
+  mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 10), mat.steel, group, 0, y + 0.55, 0);
+  const sign = headerTexture(text, color);
+  mesh(rbox(0.7, 0.32, 0.03, 0.02), [mat.white, mat.white, mat.white, mat.white, new THREE.MeshStandardMaterial({ map: sign }), new THREE.MeshStandardMaterial({ map: sign })], group, 0, y + 1.2, 0);
+  return group;
+}
+
+// ---------- CAIXA (checkout com esteira, scanner, monitor e poste numerado) ----------
+function checkout({ number = 1, color = "#1f2329", top = "#d9dde3", accent = "#2563eb" }) {
+  const group = new THREE.Group();
+  const body = painted(color, 0.45, 0.4);
+  const topMat = painted(top, 0.6, 0.25);
+  const L = 2.1, W = 0.75, H = 0.86;
+  // corpo da esteira
+  mesh(rbox(L, H, W, 0.03), body, group, 0, H / 2, 0);
+  mesh(rbox(L + 0.02, 0.04, W + 0.04, 0.015), topMat, group, 0, H + 0.02, 0);
+  // faixa colorida
+  mesh(new THREE.BoxGeometry(L - 0.02, 0.05, 0.005), painted(accent, 0.2, 0.3), group, 0, H - 0.08, W / 2 + 0.003);
+  // esteira de borracha com bordas
+  mesh(new THREE.BoxGeometry(L * 0.62, 0.015, W - 0.2), mat.rubber, group, -L * 0.17, H + 0.045, 0);
+  for (const z of [-1, 1]) mesh(rbox(L * 0.62, 0.05, 0.03, 0.01), mat.steel, group, -L * 0.17, H + 0.065, z * (W / 2 - 0.09));
+  // scanner de vidro
+  mesh(new THREE.BoxGeometry(0.32, 0.012, 0.32), new THREE.MeshStandardMaterial({ color: "#331111", emissive: "#ff2222", emissiveIntensity: 0.35, roughness: 0.1 }), group, L * 0.23, H + 0.046, 0);
+  // ensacador (ponta)
+  mesh(rbox(0.5, 0.12, W, 0.02), topMat, group, L / 2 - 0.25, H + 0.08, 0);
+  // posto do operador em L
+  mesh(rbox(0.8, H - 0.05, 0.6, 0.03), body, group, L / 2 - 0.4, (H - 0.05) / 2, -W / 2 - 0.3);
+  mesh(rbox(0.82, 0.04, 0.62, 0.015), topMat, group, L / 2 - 0.4, H - 0.03, -W / 2 - 0.3);
+  // monitor e terminal de cartão
+  mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.35, 10), mat.graphite, group, L / 2 - 0.6, H + 0.17, -W / 2 - 0.4);
+  const monitor = mesh(rbox(0.42, 0.28, 0.04, 0.015), mat.black, group, L / 2 - 0.6, H + 0.42, -W / 2 - 0.4);
+  mesh(new THREE.PlaneGeometry(0.38, 0.24), mat.screen, monitor, 0, 0, 0.021);
+  monitor.rotation.y = 0.25;
+  mesh(rbox(0.09, 0.15, 0.05, 0.012), mat.black, group, L / 2 - 0.2, H + 0.12, W / 2 - 0.15);
+  // gaveta
+  mesh(rbox(0.4, 0.12, 0.02, 0.006), mat.graphite, group, L / 2 - 0.4, H - 0.2, -W / 2 - 0.6 - 0.01);
+  // poste com número iluminado
+  mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.4, 12), mat.steel, group, -L / 2 + 0.05, H + 0.7, -W / 2 - 0.05);
+  const numberTex = canvasTexture(128, 128, (ctx, w, h) => {
+    ctx.fillStyle = accent; ctx.fillRect(0, 0, w, h); ctx.fillStyle = "#fff"; ctx.font = "bold 84px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(number), w / 2, h / 2 + 4);
+  });
+  const lightMat = new THREE.MeshStandardMaterial({ map: numberTex, emissive: "#ffffff", emissiveMap: numberTex, emissiveIntensity: 0.8 });
+  mesh(rbox(0.22, 0.22, 0.22, 0.03), lightMat, group, -L / 2 + 0.05, H + 1.5, -W / 2 - 0.05);
+  // separador de compras
+  mesh(new THREE.BoxGeometry(0.03, 0.06, W - 0.25), mat.steel, group, -L * 0.05, H + 0.075, 0);
+  return group;
+}
+
+// ---------- BALCÃO DE ATENDIMENTO (vitrine refrigerada de vidro curvo) ----------
+function serviceCounter({ length = 3.6, color = "#b91c1c", header = "AÇOUGUE", headerColor = "#b91c1c" }) {
+  const group = new THREE.Group();
+  const H = 0.9, D = 1.0;
+  const front = painted(color, 0.3, 0.35);
+  // base com frente colorida e rodapé
+  mesh(rbox(length, H, D, 0.05), mat.white, group, 0, H / 2, 0);
+  mesh(rbox(length + 0.01, H - 0.2, 0.04, 0.02), front, group, 0, (H - 0.2) / 2 + 0.12, D / 2);
+  mesh(rbox(length + 0.01, 0.1, 0.06, 0.02), mat.steel, group, 0, 0.05, D / 2 - 0.01);
+  // bandejas expostas (iluminadas)
+  mesh(new THREE.BoxGeometry(length - 0.1, 0.02, D - 0.3), new THREE.MeshStandardMaterial({ color: "#f6f7f9", emissive: "#fff3e6", emissiveIntensity: 0.3 }), group, 0, H + 0.01, 0.05);
+  const trayMat = new THREE.MeshStandardMaterial({ color: "#c2410c", roughness: 0.6 });
+  const trayMat2 = new THREE.MeshStandardMaterial({ color: "#f59e0b", roughness: 0.6 });
+  for (let i = 0; i < Math.floor(length / 0.4); i++) {
+    mesh(rbox(0.34, 0.05, 0.4, 0.015), mat.steel, group, -length / 2 + 0.25 + i * 0.4, H + 0.04, 0.12);
+    mesh(rbox(0.3, 0.04, 0.34, 0.03), i % 2 ? trayMat : trayMat2, group, -length / 2 + 0.25 + i * 0.4, H + 0.075, 0.12);
+  }
+  // vidro curvo frontal
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, length - 0.06, 32, 1, true, 0, Math.PI / 2), mat.glass);
+  glass.rotation.z = Math.PI / 2; glass.position.set(0, H, -0.05); glass.scale.set(1, 1, 1);
+  group.add(glass);
+  // tampo de trabalho de inox (lado do atendente)
+  mesh(rbox(length, 0.04, 0.32, 0.01), mat.steel, group, 0, H + 0.42, -D / 2 + 0.2);
+  // laterais
+  for (const end of [-1, 1]) mesh(rbox(0.05, 0.55, D - 0.1, 0.02), mat.white, group, end * (length / 2 - 0.02), H + 0.25, -0.02);
+  // balança
+  mesh(rbox(0.32, 0.1, 0.3, 0.02), mat.white, group, length / 2 - 0.4, H + 0.49, -D / 2 + 0.2);
+  mesh(new THREE.PlaneGeometry(0.2, 0.06), mat.screen, group, length / 2 - 0.4, H + 0.55, -D / 2 + 0.355);
+  // painel suspenso com o setor
+  const tex = headerTexture(header, headerColor);
+  mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.8, 8), mat.steel, group, -length / 3, 2.45, -0.1);
+  mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.8, 8), mat.steel, group, length / 3, 2.45, -0.1);
+  mesh(rbox(length * 0.85, 0.4, 0.04, 0.02), [mat.white, mat.white, mat.white, mat.white, new THREE.MeshStandardMaterial({ map: tex }), new THREE.MeshStandardMaterial({ map: tex })], group, 0, 2.05, -0.1);
+  return group;
+}
+
+// ---------- vitrine ----------
+const labels = [];
+function place(object, x, z, rotation, label) {
+  object.position.set(x, 0, z);
+  object.rotation.y = rotation;
+  scene.add(object);
+  labels.push({ object, label, el: Object.assign(document.createElement("div"), { className: "tag", textContent: label }) });
+  document.body.appendChild(labels.at(-1).el);
+}
+
+place(gondola({ length: 5, double: false, header: "MERCEARIA", headerColor: "#1d4ed8" }), -6.2, -5.4, 0, "Gôndola de parede");
+place(gondola({ length: 4, double: true, endCaps: true, header: "LIMPEZA", headerColor: "#0f766e", color: "#1c1f26" }), -5.6, -2, 0, "Gôndola dupla com pontas");
+place(gondola({ length: 4, double: true, endCaps: true, color: "#e5e7eb", shelfColor: "#f3f4f6", accent: "#16a34a", header: "BEBIDAS", headerColor: "#16a34a" }), -5.6, 1.6, 0, "Gôndola dupla (branca)");
+place(fridge({ doors: 5 }), 2.2, -5.6, 0, "Geladeira de portas");
+place(freezerIsland({ length: 3.4 }), 2.6, -1.4, 0, "Ilha refrigerada");
+place(promoIsland({}), 6.6, -1.4, 0, "Ilha promocional");
+place(serviceCounter({ length: 4 }), 7.4, -5.4, 0, "Balcão de atendimento");
+for (let i = 0; i < 3; i++) place(checkout({ number: i + 1 }), -4.8 + i * 3, 6, 0, i === 0 ? "Caixa" : "");
+flushProducts();
+
+// ---------- vistas ----------
+let viewMode = "iso";
+const views = {
+  iso: { position: [-14, 15, 17], target: [1, 0, 1] },
+  top: { position: [0.6, 30, 0.8], target: [0.6, 0, 0.6] },
+};
+function setView(mode) {
+  viewMode = mode;
+  frameAll();
+  document.getElementById("v-iso").classList.toggle("on", mode === "iso");
+  document.getElementById("v-top").classList.toggle("on", mode === "top");
+}
+document.getElementById("v-iso").onclick = () => setView("iso");
+document.getElementById("v-top").onclick = () => setView("top");
+let isLight = false;
+document.getElementById("v-floor").onclick = (event) => {
+  isLight = !isLight;
+  const color = isLight ? "#e9e5da" : "#2b2d33";
+  floorMat.color.set(color); scene.background.set(isLight ? "#f4f2ec" : "#2b2d33");
+  event.target.textContent = isLight ? "Fundo: piso claro" : "Fundo: escuro";
+};
+
+function frameAll() {
+  const box = new THREE.Box3();
+  for (const item of labels) box.expandByObject(item.object);
+  const center = box.getCenter(new THREE.Vector3());
+  const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
+  const fov = THREE.MathUtils.degToRad(camera.fov);
+  const fitHeight = radius / Math.sin(fov / 2);
+  const fitWidth = radius / Math.sin(Math.atan(Math.tan(fov / 2) * camera.aspect));
+  const distance = Math.max(fitHeight, fitWidth) * 1.08;
+  const direction = viewMode === "top" ? new THREE.Vector3(0, 1, 0.02) : new THREE.Vector3(-0.55, 0.62, 0.62);
+  camera.position.copy(center).addScaledVector(direction.normalize(), distance);
+  controls.target.copy(center);
+}
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  frameAll();
+});
+frameAll();
+const focusName = new URLSearchParams(location.search).get("foco");
+if (focusName) {
+  const item = labels.find((entry) => entry.label.toLowerCase().includes(focusName.toLowerCase()));
+  if (item) {
+    const box = new THREE.Box3().expandByObject(item.object);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3()).length();
+    controls.target.copy(center);
+    camera.position.copy(center).add(new THREE.Vector3(-0.5, 0.45, 0.75).normalize().multiplyScalar(size * 1.25));
+  }
+}
+const projected = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  for (const item of labels) {
+    if (!item.label) { item.el.style.display = "none"; continue; }
+    projected.setFromMatrixPosition(item.object.matrixWorld).setY(-0.1).project(camera);
+    item.el.style.left = `${(projected.x * 0.5 + 0.5) * innerWidth}px`;
+    item.el.style.top = `${(-projected.y * 0.5 + 0.5) * innerHeight + 18}px`;
+  }
+});
+</script>
+</body>
+</html>

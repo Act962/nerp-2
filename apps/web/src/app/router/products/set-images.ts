@@ -2,6 +2,7 @@ import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Grava a lista de imagens de um produto (keys do R2). Usado pelo assistente
@@ -22,6 +23,9 @@ export const setProductImages = base
       // Se true, define o primeiro `keys[0]` como thumbnail — só se o produto
       // ainda não tem thumbnail (não sobrescreve o escolhido manualmente).
       setThumbnailIfEmpty: z.boolean().optional(),
+      // Se true, `keys[0]` vira a foto principal (thumbnail e primeira da lista), mesmo que já houvesse uma: é o
+      // "trocar a foto" do repositor na loja.
+      setAsThumbnail: z.boolean().optional(),
     }),
   )
   .output(
@@ -32,6 +36,16 @@ export const setProductImages = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      [
+        "produtos",
+        "produto-trocar-foto",
+        "planograma",
+        "catalogo-promocional-editar",
+      ],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.productId, organizationId: context.org.id },
       select: { id: true, images: true, thumbnail: true },
@@ -40,12 +54,18 @@ export const setProductImages = base
 
     const mode = input.mode ?? "append";
     const nextImages =
-      mode === "replace" ? input.keys : [...product.images, ...input.keys];
+      mode === "replace"
+        ? input.keys
+        : input.setAsThumbnail
+          ? [...input.keys, ...product.images]
+          : [...product.images, ...input.keys];
     // Deduplicação (mesma imagem enviada 2x não gera 2 entradas).
     const uniqueImages = [...new Set(nextImages)];
 
     const shouldSetThumb =
-      input.setThumbnailIfEmpty && !product.thumbnail && input.keys[0];
+      (input.setAsThumbnail ||
+        (input.setThumbnailIfEmpty && !product.thumbnail)) &&
+      input.keys[0];
 
     const updated = await prisma.product.update({
       where: { id: input.productId },

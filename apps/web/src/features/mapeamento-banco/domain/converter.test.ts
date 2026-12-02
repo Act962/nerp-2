@@ -23,6 +23,21 @@ describe("converterLinha", () => {
     });
   });
 
+  it("converte medida em centímetros e nível que conta do zero", () => {
+    const medida = converterLinha(
+      ALVOS.medidaProdutoWms,
+      { codigoProduto: "10", altura: 20.5, largura: 1.2 },
+      { altura: "centimetroParaMilimetro", largura: "metroParaMilimetro" },
+    );
+    expect(medida.valores).toMatchObject({ altura: 205, largura: 1200 });
+    const endereco = converterLinha(
+      ALVOS.enderecoWms,
+      { identificador: "1", rua: "1", predio: 1, nivel: 0, apto: 1 },
+      { nivel: "contaDoZero" },
+    );
+    expect(endereco.valores.nivel).toBe(1);
+  });
+
   it("aceita número em texto com vírgula", () => {
     const { valores } = converterLinha(
       ALVOS.preco,

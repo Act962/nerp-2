@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { verifiedBuyerId } from "@/features/storefront/server/customer-session";
 import {
   buscarProdutosDaVitrine,
   carregarVitrine,
@@ -32,9 +33,14 @@ export const listOffers = base
     }),
   )
   .output(z.array(produtoDaVitrineSchema))
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const vitrine = await carregarVitrine(input.subdomain);
     if (!vitrine) throw errors.NOT_FOUND();
+    const buyerId = await verifiedBuyerId(
+      context.headers,
+      vitrine.organizationId,
+      input.catalogUserId,
+    );
 
     // O banco faz a peneira grossa (promoção abaixo do preço de tabela); a
     // fina vem depois, contra o preço já resolvido para o comprador. O teto
@@ -53,13 +59,7 @@ export const listOffers = base
           cursor,
         }),
       filtrar: async (lote) =>
-        (
-          await precificar(
-            vitrine,
-            comFotoCadastrada(lote),
-            input.catalogUserId,
-          )
-        ).filter(
+        (await precificar(vitrine, comFotoCadastrada(lote), buyerId)).filter(
           (produto) =>
             produto.promotionalPrice !== null &&
             produto.promotionalPrice > 0 &&

@@ -2,6 +2,7 @@ import type { Stripe } from "stripe";
 import { NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import prisma from "@/lib/db";
+import { gerarSeparacaoDoPedidoSemFalhar } from "@/features/wms/server/pedidos-da-loja";
 import { createKitchenOrdersFromSale } from "@/lib/pedidos/create-orders-from-sale";
 import type { ExpandedLineItem } from "@/context/checkout/types";
 import { SaleOrigin, SaleStatus } from "@/generated/prisma/enums";
@@ -141,6 +142,7 @@ export async function POST(req: Request) {
               kitchenError,
             );
           }
+          await gerarSeparacaoDoPedidoSemFalhar(sale.id);
 
           break;
         }

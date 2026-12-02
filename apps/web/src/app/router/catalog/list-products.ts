@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { verifiedBuyerId } from "@/features/storefront/server/customer-session";
 import {
   type FiltrosDaLista,
   carregarVitrine,
@@ -64,7 +65,7 @@ export const listProducts = base
       total: z.number().nullable(),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const vitrine = await carregarVitrine(input.subdomain);
     if (!vitrine) throw errors.NOT_FOUND();
 
@@ -106,7 +107,12 @@ export const listProducts = base
       input.cursor,
     );
     const total = input.cursor ? null : await contarDaLista(vitrine, filtros);
-    const products = await precificar(vitrine, itens, input.catalogUserId);
+    const buyerId = await verifiedBuyerId(
+      context.headers,
+      vitrine.organizationId,
+      input.catalogUserId,
+    );
+    const products = await precificar(vitrine, itens, buyerId);
 
     return { products, nextCursor, total };
   });

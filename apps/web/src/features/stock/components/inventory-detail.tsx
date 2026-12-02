@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Table,
@@ -12,8 +13,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useCan } from "@/features/members/hooks/use-can";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
+import { useState } from "react";
 import {
   useApplyInventoryCount,
   useCancelInventoryCount,
@@ -33,6 +36,8 @@ export function InventoryDetail({ id }: { id: string }) {
   const { data, isPending } = useInventoryCount(id);
   const apply = useApplyInventoryCount();
   const cancel = useCancelInventoryCount();
+  const { can, isOwner } = useCan();
+  const [reason, setReason] = useState("");
 
   if (isPending) {
     return (
@@ -48,6 +53,12 @@ export function InventoryDetail({ id }: { id: string }) {
   // Enquanto a contagem está aberta E cega, o servidor não devolve os números
   // do sistema — não há relatório a mostrar sem encerrar a cegueira.
   const oculto = summary === null;
+  // Quem contou não aplica a própria contagem; só o dono, dizendo por quê.
+  const isOwnCount = count.isCountedByMe;
+  const needsReason = isOwnCount && isOwner;
+  const canApply =
+    can("estoque-ajustar") &&
+    (!isOwnCount || (isOwner && reason.trim().length >= 3));
 
   return (
     <div className="flex flex-col gap-6">
@@ -63,8 +74,23 @@ export function InventoryDetail({ id }: { id: string }) {
                 : "Descartada"}
           </Badge>
         </div>
-        {aberta && (
-          <div className="flex gap-2">
+        {aberta && can("estoque-ajustar") && (
+          <div className="flex flex-wrap items-center gap-2">
+            {needsReason && (
+              <Input
+                value={reason}
+                maxLength={500}
+                placeholder="Motivo para aplicar a própria contagem"
+                aria-label="Motivo para aplicar a própria contagem"
+                onChange={(event) => setReason(event.target.value)}
+                className="w-72"
+              />
+            )}
+            {isOwnCount && !isOwner && (
+              <span className="text-sm text-muted-foreground">
+                Você contou: outra pessoa precisa aplicar.
+              </span>
+            )}
             <Button
               variant="outline"
               onClick={() => cancel.mutate({ id })}
@@ -74,8 +100,10 @@ export function InventoryDetail({ id }: { id: string }) {
               Descartar
             </Button>
             <Button
-              onClick={() => apply.mutate({ id })}
-              disabled={apply.isPending || items.length === 0}
+              onClick={() =>
+                apply.mutate({ id, reason: reason.trim() || undefined })
+              }
+              disabled={!canApply || apply.isPending || items.length === 0}
             >
               {apply.isPending ? (
                 <Spinner />

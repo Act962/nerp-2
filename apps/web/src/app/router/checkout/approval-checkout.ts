@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
 import { CatalogOperationMode, SaleOrigin } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import { createPendingSale } from "@/features/storefront/server/create-pending-sale";
@@ -55,7 +56,7 @@ export const approvalCheckout = base
       saleNumber: z.number(),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const organization = await prisma.organization.findUnique({
       where: { subdomain: input.domain },
     });
@@ -63,6 +64,10 @@ export const approvalCheckout = base
     if (!organization) {
       throw errors.NOT_FOUND({ message: "Organização não encontrada!" });
     }
+    // Quem diz estar logado compra como a conta da sessão; convidado segue pelo nome e telefone.
+    const customerId = input.customerId
+      ? (await requireCatalogCustomer(context.headers, organization.id)).id
+      : undefined;
 
     const settings = await prisma.catalogSettings.findUnique({
       where: { organizationId: organization.id },
@@ -84,7 +89,7 @@ export const approvalCheckout = base
         organizationId: organization.id,
         origin: SaleOrigin.CATALOGO_APROVACAO,
         products: input.products,
-        customerId: input.customerId,
+        customerId,
         guest: input.guest,
         notes: input.notes,
         defaultSaleNote: "Pedido do Catálogo Online (aguardando aprovação)",

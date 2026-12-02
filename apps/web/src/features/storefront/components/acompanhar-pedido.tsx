@@ -10,6 +10,8 @@ import {
   MessageCircle,
   PackageCheck,
   Receipt,
+  ShoppingBasket,
+  Truck,
   XCircle,
 } from "lucide-react";
 import Image from "next/image";
@@ -33,6 +35,22 @@ const ETAPAS = [
   { rotulo: "Em preparo", detalhe: "Separando o seu pedido", Icone: ChefHat },
   { rotulo: "Concluído", detalhe: "Pedido finalizado", Icone: PackageCheck },
 ] as const;
+
+type IconeDaEtapa = typeof Receipt;
+
+const ICONE_DA_SEPARACAO: Record<string, IconeDaEtapa> = {
+  RECEBIDO: Receipt,
+  EM_SEPARACAO: ShoppingBasket,
+  CONFERIDO: ClipboardCheck,
+  SAIU_PARA_ENTREGA: Truck,
+  ENTREGUE: PackageCheck,
+};
+
+interface EtapaNaTela {
+  rotulo: string;
+  detalhe: string;
+  Icone: IconeDaEtapa;
+}
 
 /** Em que etapa o status da venda está. */
 function etapaDoStatus(status: string): number {
@@ -110,7 +128,28 @@ export function AcompanharPedido({
   }
 
   const cancelado = pedido.status === "CANCELLED";
-  const etapa = etapaDoStatus(pedido.status);
+  // Pedido na fila da loja: as etapas e as horas vêm das tarefas, não do status da venda.
+  const separacao = pedido.separacao;
+  const etapas: EtapaNaTela[] = separacao
+    ? separacao.etapas.map((etapaDaLoja) => ({
+        rotulo: etapaDaLoja.rotulo,
+        detalhe: etapaDaLoja.em
+          ? dataHora(etapaDaLoja.em)
+          : etapaDaLoja.detalhe,
+        Icone: ICONE_DA_SEPARACAO[etapaDaLoja.chave] ?? Receipt,
+      }))
+    : [...ETAPAS];
+  const ultima = etapas.length - 1;
+  // Com a loja, o pedido está na última etapa que já tem hora.
+  const indiceNaLoja = separacao
+    ? separacao.etapas.reduce(
+        (ultimaComHora, etapaAtual, indice) =>
+          etapaAtual.em ? indice : ultimaComHora,
+        0,
+      )
+    : -1;
+  const etapa = separacao ? indiceNaLoja : etapaDoStatus(pedido.status);
+  const terminou = etapa === ultima;
   const whatsapp = pedido.whatsappDaLoja
     ? `https://wa.me/${pedido.whatsappDaLoja.replace(/\D/g, "")}?text=${encodeURIComponent(`Olá! Quero saber do meu pedido #${pedido.saleNumber}.`)}`
     : null;
@@ -151,10 +190,15 @@ export function AcompanharPedido({
             </div>
           </div>
         ) : (
-          <ol className="grid gap-4 sm:grid-cols-4 sm:gap-2">
-            {ETAPAS.map(({ rotulo, detalhe, Icone }, indice) => {
-              const feita = indice < etapa || (indice === 3 && etapa === 3);
-              const atual = indice === etapa && etapa !== 3;
+          <ol
+            className={cn(
+              "grid gap-4 sm:gap-2",
+              etapas.length === 5 ? "sm:grid-cols-5" : "sm:grid-cols-4",
+            )}
+          >
+            {etapas.map(({ rotulo, detalhe, Icone }, indice) => {
+              const feita = indice < etapa || (indice === ultima && terminou);
+              const atual = indice === etapa && !terminou;
               return (
                 <li
                   key={rotulo}
@@ -199,7 +243,7 @@ export function AcompanharPedido({
                       {rotulo}
                     </span>
                     <span className="text-neutral-500 text-xs">
-                      {atual ? "Agora" : detalhe}
+                      {atual && !separacao ? "Agora" : detalhe}
                     </span>
                   </div>
                 </li>
@@ -229,7 +273,31 @@ export function AcompanharPedido({
             </a>
           )}
         </div>
-        {!cancelado && etapa < 3 && (
+        {!cancelado && separacao && separacao.faltas.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-xl bg-amber-50 p-4 text-amber-900 text-sm">
+            <span className="font-semibold">
+              Alguns itens faltaram na separação
+            </span>
+            <ul className="flex flex-col gap-1">
+              {separacao.faltas.map((falta) => (
+                <li key={falta.nome} className="flex justify-between gap-3">
+                  <span>
+                    {falta.nome}: faltou {falta.faltou} de {falta.pedida}
+                    {falta.motivo ? ` (${falta.motivo.toLowerCase()})` : ""}
+                  </span>
+                  <span className="shrink-0 font-semibold">
+                    R$ {currencyFormatter(falta.valorADevolver)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <span className="border-amber-200 border-t pt-2 font-semibold">
+              A loja vai devolver R${" "}
+              {currencyFormatter(separacao.valorADevolver)}
+            </span>
+          </div>
+        )}
+        {!cancelado && !terminou && (
           <p className="text-neutral-500 text-xs">
             Esta página se atualiza sozinha. Guarde o link para acompanhar
             depois.

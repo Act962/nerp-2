@@ -1,4 +1,5 @@
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { p } from "./_shared";
 
@@ -18,13 +19,17 @@ export const countInventoryItem = p
   .output(
     z.object({
       countedQuantity: z.number(),
-      systemQuantity: z.number(),
-      /** Só volta preenchido quando a contagem NÃO é cega. */
+      /** Saldo e diferença só voltam quando a contagem NÃO é cega. */
+      systemQuantity: z.number().nullable(),
       divergence: z.number().nullable(),
       blind: z.boolean(),
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(context, [
+      "estoque-contar",
+      "estoque-ajustar",
+    ]);
     const [count, product] = await Promise.all([
       prisma.inventoryCount.findFirst({
         where: { id: input.countId, organizationId: context.org.id },
@@ -69,9 +74,9 @@ export const countInventoryItem = p
 
     return {
       countedQuantity: input.countedQuantity,
-      systemQuantity,
-      // Cega: devolver a divergência aqui entregaria o saldo de bandeja e
-      // anularia justamente o motivo de ser cega.
+      // Cega: devolver o saldo ou a divergência aqui anularia justamente o
+      // motivo de ser cega.
+      systemQuantity: count.blind ? null : systemQuantity,
       divergence: count.blind ? null : input.countedQuantity - systemQuantity,
       blind: count.blind,
     };

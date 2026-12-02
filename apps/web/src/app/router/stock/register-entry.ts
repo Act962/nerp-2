@@ -1,8 +1,12 @@
 import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
+import {
+  MIN_REASON_LENGTH,
+  registerMovement,
+} from "@/features/stock/server/register-movement";
 import { MovementType } from "@/generated/prisma/enums";
-import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 export const registerEntry = base
@@ -15,10 +19,21 @@ export const registerEntry = base
   })
   .input(
     z.object({
-      type: z.custom<MovementType>().default(MovementType.ENTRADA),
+      // Só entrada manual: venda, ajuste e perda têm rotas próprias, com as próprias travas.
+      type: z
+        .enum([
+          MovementType.ENTRADA,
+          MovementType.COMPRA,
+          MovementType.DEVOLUCAO,
+        ])
+        .default(MovementType.ENTRADA),
       quantity: z.number().min(1),
       productId: z.string(),
-      description: z.string().optional(),
+      description: z
+        .string()
+        .trim()
+        .min(MIN_REASON_LENGTH, "Informe o motivo da entrada")
+        .max(500),
     }),
   )
   .output(
@@ -26,47 +41,15 @@ export const registerEntry = base
       movimentId: z.string(),
     }),
   )
-  .handler(async ({ context, input, errors }) => {
-    // `findFirst` com organizationId, não `findUnique` por id: sem o filtro,
-    // qualquer usuário autenticado movimentaria estoque de outra org (IDOR).
-    const product = await prisma.product.findFirst({
-      where: {
-        id: input.productId,
-        organizationId: context.org.id,
-      },
+  .handler(async ({ context, input }) => {
+    await requireMemberPermission(context, ["estoque-movimentar"]);
+    const { movementId } = await registerMovement({
+      organizationId: context.org.id,
+      userId: context.user.id,
+      productId: input.productId,
+      type: input.type,
+      notes: input.description,
+      nextStock: (currentStock) => currentStock + input.quantity,
     });
-
-    if (!product) {
-      throw errors.NOT_FOUND({
-        message: "Produto não encontrado",
-      });
-    }
-
-    const newStock = product.currentStock.toNumber() + input.quantity;
-
-    const moviment = await prisma.stockMovement.create({
-      data: {
-        type: input.type,
-        quantity: input.quantity,
-        productId: product.id,
-        notes: input.description,
-        organizationId: context.org.id,
-        createdById: context.user.id,
-        previousStock: product.currentStock,
-        newStock: newStock,
-      },
-    });
-
-    await prisma.product.update({
-      where: {
-        id: product.id,
-      },
-      data: {
-        currentStock: newStock,
-      },
-    });
-
-    return {
-      movimentId: moviment.id,
-    };
+    return { movimentId: movementId ?? "" };
   });

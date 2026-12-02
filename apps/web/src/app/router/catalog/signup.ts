@@ -1,6 +1,7 @@
 import { base } from "@/app/middlewares/base";
 import prisma from "@/lib/db";
 import z from "zod";
+import { startCustomerSession } from "@/features/storefront/server/customer-session";
 import { hash } from "bcrypt";
 
 export const signupCatalog = base
@@ -63,9 +64,12 @@ export const signupCatalog = base
       },
     });
 
-    const { passwordHash, ...userWithoutPassword } = newUser;
-
+    await startCustomerSession(newUser);
     return {
-      userWithoutPassword,
+      userWithoutPassword: {
+        id: newUser.id,
+        email: newUser.email,
+        name: newUser.name,
+      },
     };
   });

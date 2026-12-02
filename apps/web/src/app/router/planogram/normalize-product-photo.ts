@@ -4,6 +4,7 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { normalizeProductImage } from "@/features/planogram/server/normalize-product-image";
 import { storeNormalizedPhoto } from "@/features/planogram/server/product-photo-storage";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Recebe a foto já reduzida no cliente (compressImage, borda máx. 1400px),
@@ -37,6 +38,11 @@ export const normalizeProductPhoto = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      ["produtos", "produto-trocar-foto", "planograma"],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.productId, organizationId: context.org.id },
       select: { id: true },

@@ -1,0 +1,22 @@
+Modelos 3D da Órbita Station (specs 0117 e 0118)
+
+people/man-casual|man-hoodie|man-worker|man-suit|woman-casual|woman-formal|woman-suit|woman-worker.glb
+  Ultimate Modular Men Pack e Ultimate Modular Women Pack — Quaternius (quaternius.com) — CC0 1.0
+  Reempacotados em GLB só com as animações usadas (spec 0142).
+
+furniture/chair_A_wood, chair_stool, table_medium_long, couch_pillows, cactus_medium_A|B, atlas-kaykit.png
+furniture/armchair*, couch*, table_low|small|medium, lamp_standing, shelf_B_*_decorated, cabinet_*_decorated,
+  pictureframe_standing_A|B, cactus_small_A|B, rug_* (decoração, spec 0118)
+  KayKit Furniture Bits 1.0 — Kay Lousberg (www.kaylousberg.com) — CC0 1.0
+
+furniture/kenney-*.glb, atlas-kenney.png
+  Space Station Kit — Kenney (www.kenney.nl) — CC0 1.0
+
+vehicles/sedan|suv|hatchback-sports|van|truck|truck-flat|delivery|tractor|box.glb, vehicles/Textures/colormap.png
+  Car Kit 3.1 — Kenney (www.kenney.nl) — CC0 1.0 (sala de Produção, spec 0131)
+
+vehicles/cab-van-quaternius.glb (cabine e rodas da van, VUC e 3/4 nas docas do galpão)
+  "Truck" — Quaternius (quaternius.com), via poly.pizza/m/cXw6oiFtZ8 — CC0 1.0
+
+vehicles/cab-truck-jtoastie.glb (cabine, cavalo e rodas dos caminhões e da carreta nas docas do galpão)
+  "Cargo Truck" — J-Toastie, via poly.pizza/m/Fy3WI3uXNQ — CC BY 3.0 (creativecommons.org/licenses/by/3.0)

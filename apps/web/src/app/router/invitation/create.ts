@@ -13,15 +13,13 @@ import { isOrgAdmin } from "@/lib/org-access";
 import {
   INVITABLE_ROLE_VALUES,
   type InvitableRole,
-  PAGE_PERMISSION_KEYS,
+  sanitizePermissions,
   roleLabel,
   TRADE_ROLE_VALUES,
   type TradeRoleValue,
 } from "@/lib/permissions";
 import { APIError } from "better-auth/api";
 import z from "zod";
-
-const validKeys = new Set(PAGE_PERMISSION_KEYS);
 
 interface InviteOneParams {
   email: string;
@@ -144,9 +142,7 @@ export const createInvitation = base
     // Admin enxerga tudo, então permissões por página só fazem sentido p/ member.
     const permissions =
       input.role === "member"
-        ? Array.from(
-            new Set(input.permissions.filter((p) => validKeys.has(p as never))),
-          )
+        ? sanitizePermissions(input.permissions).permissions
         : [];
 
     const emails = Array.from(

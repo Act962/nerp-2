@@ -50,8 +50,8 @@ export const listStock = base
     }),
   )
   .handler(async ({ context, input }) => {
-    console.log(input);
-    const skip = (input.offset - 1) * input.limit;
+    // `offset` é o número da página, a partir de 1.
+    const skip = Math.max(0, input.offset - 1) * input.limit;
 
     const query = await prisma.stockMovement.findMany({
       skip,
@@ -59,14 +59,10 @@ export const listStock = base
       where: {
         organizationId: context.org.id,
         ...(input.productId && { productId: input.productId }),
-        createdBy: {
-          id: {
-            in: input.userIds,
-          },
-          createdAt: {
-            gte: input.dateInit,
-            lte: input.dateEnd,
-          },
+        ...(input.userIds && { createdById: { in: input.userIds } }),
+        createdAt: {
+          gte: input.dateInit,
+          lte: input.dateEnd,
         },
       },
       orderBy: {
