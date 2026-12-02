@@ -30,6 +30,9 @@ export const listBook = base
         coverLayout: true,
         coverBackground: true,
         customChrome: true,
+        folderId: true,
+        // Só a estrela de quem está olhando: ela é por usuário.
+        stars: { where: { userId: context.user.id }, select: { userId: true } },
         supplier: { select: { name: true, logo: true } },
         organization: { select: { logo: true } },
         _count: { select: { items: true } },
@@ -75,6 +78,8 @@ export const listBook = base
           generatedAt: book.generatedAt?.toISOString() ?? null,
           sentAt: book.sentAt?.toISOString() ?? null,
           supplierName: book.supplier?.name ?? null,
+          folderId: book.folderId,
+          starred: book.stars.length > 0,
           storeNames,
           itemsCount: book._count.items,
           rejectedCount,

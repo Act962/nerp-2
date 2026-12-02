@@ -642,3 +642,163 @@ export function useDeleteBookPage() {
     }),
   );
 }
+
+// ---- Pastas, mover e estrela (explorador de /books) ----
+
+export function useBookFolders() {
+  const { data, isPending } = useQuery(
+    orpc.bookFolder.list.queryOptions({ input: {} }),
+  );
+  return { folders: data?.folders ?? [], isLoading: isPending };
+}
+
+function useInvalidateFolders() {
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({ queryKey: orpc.bookFolder.list.key() });
+    queryClient.invalidateQueries({ queryKey: orpc.book.list.key() });
+  };
+}
+
+export function useCreateBookFolder() {
+  const invalidate = useInvalidateFolders();
+  return useMutation(
+    orpc.bookFolder.create.mutationOptions({
+      onSuccess: () => {
+        toast.success("Pasta criada");
+        invalidate();
+      },
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+}
+
+export function useUpdateBookFolder() {
+  const invalidate = useInvalidateFolders();
+  return useMutation(
+    orpc.bookFolder.update.mutationOptions({
+      onSuccess: () => invalidate(),
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+}
+
+export function useDeleteBookFolder() {
+  const invalidate = useInvalidateFolders();
+  return useMutation(
+    orpc.bookFolder.delete.mutationOptions({
+      onSuccess: () => {
+        toast.success("Pasta excluída");
+        invalidate();
+      },
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+}
+
+// Mover pasta e mover books avisam com "Desfazer", que devolve ao lugar de
+// antes — o servidor informa de onde cada coisa saiu.
+export function useMoveBookFolder() {
+  const invalidate = useInvalidateFolders();
+  const mutation = useMutation(
+    orpc.bookFolder.move.mutationOptions({
+      onSuccess: () => invalidate(),
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+  const move = (
+    input: { id: string; parentId: string | null },
+    destinationName: string,
+  ) =>
+    mutation.mutate(input, {
+      onSuccess: (result) => {
+        if (result.previousParentId === input.parentId) return;
+        toast.success(`Pasta movida para ${destinationName}`, {
+          // Tempo para alcançar o "Desfazer" — o padrão de 4s some antes.
+          duration: 8000,
+          action: {
+            label: "Desfazer",
+            onClick: () =>
+              mutation.mutate({
+                id: result.id,
+                parentId: result.previousParentId,
+              }),
+          },
+        });
+      },
+    });
+  return { move, isPending: mutation.isPending };
+}
+
+export function useMoveBooks() {
+  const invalidate = useInvalidateFolders();
+  const mutation = useMutation(
+    orpc.book.move.mutationOptions({
+      onSuccess: () => invalidate(),
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+  const move = (
+    input: { bookIds: string[]; folderId: string | null },
+    destinationName: string,
+  ) =>
+    mutation.mutate(input, {
+      onSuccess: (result) => {
+        const changed = result.moved.filter(
+          (m) => m.previousFolderId !== input.folderId,
+        );
+        if (changed.length === 0) return;
+        const label =
+          changed.length === 1
+            ? "Book movido"
+            : `${changed.length} books movidos`;
+        toast.success(`${label} para ${destinationName}`, {
+          // Tempo para alcançar o "Desfazer" — o padrão de 4s some antes.
+          duration: 8000,
+          action: {
+            label: "Desfazer",
+            onClick: () => {
+              const byFolder = new Map<string | null, string[]>();
+              for (const m of changed) {
+                byFolder.set(m.previousFolderId, [
+                  ...(byFolder.get(m.previousFolderId) ?? []),
+                  m.id,
+                ]);
+              }
+              for (const [folderId, bookIds] of byFolder) {
+                mutation.mutate({ bookIds, folderId });
+              }
+            },
+          },
+        });
+      },
+    });
+  return { move, isPending: mutation.isPending };
+}
+
+// Estrela otimista: o clique responde na hora e volta se o servidor recusar.
+export function useToggleBookStar() {
+  const queryClient = useQueryClient();
+  const listKey = orpc.book.list.queryKey({ input: {} });
+  type ListData = { books: { id: string; starred: boolean }[] };
+  const setStar = (bookId: string, starred: boolean) =>
+    queryClient.setQueryData<ListData>(listKey, (old) =>
+      old
+        ? {
+            ...old,
+            books: old.books.map((b) =>
+              b.id === bookId ? { ...b, starred } : b,
+            ),
+          }
+        : old,
+    );
+  return useMutation(
+    orpc.book.toggleStar.mutationOptions({
+      onMutate: ({ bookId, starred }) => setStar(bookId, starred),
+      onError: (error, { bookId, starred }) => {
+        setStar(bookId, !starred);
+        toast.error(error.message);
+      },
+    }),
+  );
+}

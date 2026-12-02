@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useBookDashboard, useBooks } from "../hooks/use-books";
+import { useBookExplorer } from "../hooks/use-book-explorer";
+import { useBookDashboard } from "../hooks/use-books";
 import { BooksList } from "./books-list";
 import {
   MediaTypeDonutCard,
@@ -85,7 +86,7 @@ function StatCard({
 }
 
 export function BooksScreen() {
-  const { books: allBooks } = useBooks();
+  const explorer = useBookExplorer();
   const { metrics } = useBookDashboard();
   const [bookFilter, setBookFilter] = useState<BookFilter | null>(null);
   const [photoStatus, setPhotoStatus] =
@@ -94,9 +95,11 @@ export function BooksScreen() {
   const [supplierFilter, setSupplierFilter] = useState(ALL_FILTER);
   const [storeFilter, setStoreFilter] = useState(ALL_FILTER);
 
+  // Contadores seguem a pasta aberta (com subpastas), a busca ou "Com
+  // estrela" — o mesmo recorte que a grade, mais os filtros do topo.
   const scopedBooks = useMemo(
     () =>
-      allBooks.filter((b) => {
+      explorer.counterBooks.filter((b) => {
         if (
           periodFilter !== ALL_FILTER &&
           `${b.periodYear}-${String(b.periodMonth).padStart(2, "0")}` !==
@@ -109,7 +112,7 @@ export function BooksScreen() {
           return false;
         return true;
       }),
-    [allBooks, periodFilter, supplierFilter, storeFilter],
+    [explorer.counterBooks, periodFilter, supplierFilter, storeFilter],
   );
 
   const bookCounts = useMemo(() => {
@@ -219,6 +222,7 @@ export function BooksScreen() {
         </div>
 
         <BooksList
+          explorer={explorer}
           filter={bookFilter}
           onClearFilter={() => setBookFilter(null)}
           periodFilter={periodFilter}
