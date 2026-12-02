@@ -49,6 +49,7 @@ model User {
   promotionalCatalogs      PromotionalCatalog[]
   createdPdvPhotos         PdvPhoto[]                @relation("CreatedPdvPhotos")
   createdBooks             Book[]                    @relation("CreatedBooks")
+  bookStars                BookStar[]
   createdTradeCatalogs     TradeCatalog[]            @relation("CreatedTradeCatalogs")
   createdPlanograms        Planogram[]               @relation("CreatedPlanograms")
   createdPlanogramVersions PlanogramVersion[]        @relation("CreatedPlanogramVersions")
@@ -405,6 +406,7 @@ model Organization {
   brands                    Brand[]
   pdvPhotos                 PdvPhoto[]
   books                     Book[]
+  bookFolders               BookFolder[]
   bookCoverTemplate         BookCoverTemplate?
   bookTemplates             BookTemplate[]
   bookPageTemplates         BookPageTemplate[]
@@ -490,31 +492,31 @@ model Organization {
   // alguma delas tivesse regra de uso diferente — o que não existe aqui.
   /// Decimal acompanhando o preço: com saldo inteiro, uma cobrança de 0,20 ★
   /// seria truncada a zero e a conversa sairia de graça.
-  starsBalance     Decimal          @default(0) @map("stars_balance") @db.Decimal(12, 2)
+  starsBalance           Decimal          @default(0) @map("stars_balance") @db.Decimal(12, 2)
   /// Início do ciclo mensal. Nulo enquanto a organização nunca recebeu crédito.
-  starsCycleStart  DateTime?        @map("stars_cycle_start")
+  starsCycleStart        DateTime?        @map("stars_cycle_start")
   /// ★ debitadas desde o início do ciclo. Zera quando o ciclo vira; no plano
   /// Grátis, que não tem ciclo, acumula desde a criação — é o consumido das 50.
-  starsUsedInCycle Decimal          @default(0) @map("stars_used_in_cycle") @db.Decimal(12, 2)
+  starsUsedInCycle       Decimal          @default(0) @map("stars_used_in_cycle") @db.Decimal(12, 2)
   /// Sandbox: nulo enquanto o dono não vinculou uma conta de verdade. Tudo o
   /// que sai para o mundo (vitrine, convite, WhatsApp, ERP, compra) exige isto.
-  verifiedAt       DateTime?        @map("verified_at")
+  verifiedAt             DateTime?        @map("verified_at")
   /// Plano escolhido pelo admin da plataforma no painel de Empresas (id de
   /// `billing/lib/planos.ts`). Nulo = regra automática (legado/grátis). Existe
   /// enquanto a assinatura paga não está ligada; ela passará na frente disto.
-  planoDefinidoPeloAdmin String?   @map("plano_definido_pelo_admin")
+  planoDefinidoPeloAdmin String?          @map("plano_definido_pelo_admin")
   /// Último acesso de alguém da organização (throttle de 1 h). Sandbox sem
   /// acesso há 30 dias é apagada pelo `sandbox-expire`.
-  lastAccessAt     DateTime?        @map("last_access_at")
-  expiryWarnedAt   DateTime?        @map("expiry_warned_at")
+  lastAccessAt           DateTime?        @map("last_access_at")
+  expiryWarnedAt         DateTime?        @map("expiry_warned_at")
   /// Ramo escolhido no onboarding (id de `nichos.ts`) e soluções de interesse.
-  niche            String?
-  interests        String[]         @default([])
-  agendas          Agenda[]
-  crmWorkflows     CrmWorkflow[]
-  crmWorkflowRuns  CrmWorkflowRun[]
-  appointments     Appointment[]
-  reminders        Reminder[]
+  niche                  String?
+  interests              String[]         @default([])
+  agendas                Agenda[]
+  crmWorkflows           CrmWorkflow[]
+  crmWorkflowRuns        CrmWorkflowRun[]
+  appointments           Appointment[]
+  reminders              Reminder[]
 
   uploadQuotas      UploadQuotaDaily[]
   astroAcoes        AstroAcao[]
@@ -1061,20 +1063,20 @@ enum PricingMode {
 // pra uma; quem não aponta usa a `isDefault` da org (guest do storefront
 // também). Nunca compartilhada entre orgs — sempre por `organizationId`.
 model PriceList {
-  id             String   @id @default(cuid())
+  id             String          @id @default(cuid())
   organizationId String
   name           String
   slug           String
-  description    String?  @db.Text
-  isDefault      Boolean  @default(false)
-  isActive       Boolean  @default(true)
+  description    String?         @db.Text
+  isDefault      Boolean         @default(false)
+  isActive       Boolean         @default(true)
   // Formas de pagamento que fazem o PDV usar esta tabela (preço à vista no PIX,
   // no dinheiro...). Uma forma pertence a no máximo uma tabela da org — quem
   // grava tira a forma das outras. Vale só quando a venda não tem tabela
   // escolhida nem cliente com tabela, e só com UMA forma de pagamento.
   paymentMethods PaymentMethod[] @default([])
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   organization      Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   productPrices     ProductPrice[]
@@ -3810,19 +3812,62 @@ model Book {
   sentAt            DateTime?
   sentById          String?
   sentByName        String?
+  // Pasta onde o book mora no explorador de /books. null = raiz. Excluir a
+  // pasta não apaga o book: o handler sobe o conteúdo um nível, e o SET NULL é
+  // só a rede de segurança.
+  folderId          String?
   createdById       String
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   supplier          Supplier?    @relation(fields: [supplierId], references: [id])
+  folder            BookFolder?  @relation(fields: [folderId], references: [id], onDelete: SetNull)
   createdBy         User         @relation("CreatedBooks", fields: [createdById], references: [id])
   items             BookItem[]
   pages             BookPage[]
+  stars             BookStar[]
 
   @@index([organizationId])
   @@index([supplierId])
   @@index([photoSupplierId])
+  @@index([folderId])
   @@map("books")
+}
+
+// Pasta de books (explorador estilo Drive em /books). Compartilhada pela
+// organização inteira — não tem dono. Subpastas via parentId (null = raiz).
+model BookFolder {
+  id             String       @id @default(cuid())
+  organizationId String
+  parentId       String?
+  name           String
+  // Chave da paleta (gray, blue, red, ...), não hex: o tom sai do tema.
+  color          String?
+  createdById    String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent         BookFolder?  @relation("BookFolderTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children       BookFolder[] @relation("BookFolderTree")
+  books          Book[]
+
+  @@index([organizationId])
+  @@index([parentId])
+  @@map("book_folders")
+}
+
+// Estrela de um book — POR USUÁRIO, como no Drive: marcar não muda nada para
+// o resto da equipe.
+model BookStar {
+  userId    String
+  bookId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@id([userId, bookId])
+  @@index([bookId])
+  @@map("book_stars")
 }
 
 // Página do book. Introduzida junto com a auto-geração (1 book = N lojas =
