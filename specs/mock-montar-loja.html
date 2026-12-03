@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montar loja — proposta</title>
+<style>
+  :root{--bg:#f4f5f7;--card:#fff;--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--brand:#2563eb;--ok:#059669;--warn:#f59e0b;--floor:#eef2f7}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:24px}
+  h1{font-size:18px;margin:0 0 4px} .sub{color:var(--mute);font-size:13px;margin:0 0 20px}
+  .row{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+  .label{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+  /* desktop */
+  .desk{width:900px;max-width:100%;background:var(--card);border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.08);overflow:hidden;border:1px solid var(--line)}
+  .top{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .top b{font-size:15px} .saved{font-size:12px;color:var(--ok)} .sp{flex:1}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+  .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+  .steps{display:flex;gap:6px;padding:10px 16px;border-bottom:1px solid var(--line);font-size:13px}
+  .step{padding:6px 12px;border-radius:999px;color:var(--mute);background:#f1f5f9}
+  .step.on{background:#dbeafe;color:#1d4ed8;font-weight:700}
+  .body{display:grid;grid-template-columns:150px 1fr 260px;min-height:430px}
+  .pal{border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
+  .pi{border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13px;font-weight:600;display:flex;gap:8px;align-items:center;background:#fff}
+  .pi i{width:26px;height:16px;border-radius:3px;display:inline-block}
+  .hint{font-size:11px;color:var(--mute);line-height:1.4}
+  .canvas{background:var(--floor);position:relative;background-image:linear-gradient(#dfe5ee 1px,transparent 1px),linear-gradient(90deg,#dfe5ee 1px,transparent 1px);background-size:24px 24px}
+  .obj{position:absolute;border-radius:6px;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;line-height:1.15}
+  .g{background:#334155} .g2{background:linear-gradient(#2563eb 50%,#7c3aed 50%)} .il{background:#0891b2;border-radius:30px} .ck{background:#059669} .fr{background:#64748b}
+  .sel{outline:3px solid #f59e0b;outline-offset:3px}
+  .door{position:absolute;bottom:0;left:44%;width:90px;height:8px;background:#22c55e;border-radius:4px 4px 0 0}
+  .door span{position:absolute;top:-18px;left:0;right:0;text-align:center;font-size:10px;color:#15803d;font-weight:700}
+  .side{border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px}
+  .side h3{margin:0;font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:12px;background:#fff}
+  .chip.on{background:#0f172a;color:#fff;border-color:#0f172a}
+  .f{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+  .sel-in{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--ink);display:flex;justify-content:space-between;background:#fff}
+  .dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px}
+  .prev{border:1px solid var(--line);border-radius:10px;padding:8px;font-size:11px;color:var(--mute)}
+  .shelf{height:14px;border-radius:3px;margin:3px 0;display:flex;gap:2px}
+  .shelf span{flex:1;border-radius:2px}
+  .adv{font-size:12px;color:var(--brand);font-weight:600}
+  /* phone */
+  .phone{width:300px;background:#fff;border-radius:34px;border:10px solid #0f172a;overflow:hidden;box-shadow:0 10px 30px rgba(15,23,42,.15)}
+  .pt{display:flex;align-items:center;padding:12px 14px;gap:8px;border-bottom:1px solid var(--line)}
+  .pt b{font-size:14px;flex:1}
+  .pc{height:300px;position:relative;background:var(--floor);background-image:linear-gradient(#dfe5ee 1px,transparent 1px),linear-gradient(90deg,#dfe5ee 1px,transparent 1px);background-size:20px 20px}
+  .sheet{border-top-left-radius:18px;border-top-right-radius:18px;margin-top:-16px;position:relative;background:#fff;padding:10px 14px 16px;box-shadow:0 -6px 18px rgba(15,23,42,.08)}
+  .grab{width:40px;height:4px;border-radius:4px;background:#cbd5e1;margin:0 auto 10px}
+  .addbar{display:flex;gap:6px;overflow:hidden;margin-top:10px}
+  .add{flex:1;border:1px solid var(--line);border-radius:12px;padding:8px 4px;font-size:11px;font-weight:600;text-align:center}
+  .fab{position:absolute;right:12px;bottom:28px;background:var(--brand);color:#fff;border-radius:999px;padding:10px 14px;font-size:13px;font-weight:700;box-shadow:0 6px 14px rgba(37,99,235,.35)}
+  .note{max-width:900px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.55;margin-top:24px}
+  .note b{color:var(--ink)}
+</style>
+</head>
+<body>
+<h1>Montar loja — um lugar só</h1>
+<p class="sub">Proposta: a loja é montada numa tela só, em 3 passos. Planograma e WMS continuam existindo, mas o cliente não precisa abrir nenhum dos dois para ter a loja pronta.</p>
+
+<div class="row">
+  <div>
+    <div class="label">Computador</div>
+    <div class="desk">
+      <div class="top">
+        <b>Supermercado Coelho</b><span class="saved">● Salvo</span><span class="sp"></span>
+        <span class="btn">↶ Desfazer</span>
+        <span class="btn pri">▶ Ver em 3D</span>
+      </div>
+      <div class="steps">
+        <span class="step">1 · Tamanho e entrada</span>
+        <span class="step on">2 · Móveis</span>
+        <span class="step">3 · Produtos</span>
+      </div>
+      <div class="body">
+        <div class="pal">
+          <div class="hint">Toque para pôr no meio da loja e arraste.</div>
+          <div class="pi"><i class="g"></i>Gôndola de parede</div>
+          <div class="pi"><i class="g2"></i>Gôndola dupla</div>
+          <div class="pi"><i class="il"></i>Ilha</div>
+          <div class="pi"><i class="fr"></i>Geladeira</div>
+          <div class="pi"><i class="ck"></i>Caixa</div>
+          <div class="pi"><i style="background:#a16207"></i>Balcão</div>
+        </div>
+        <div class="canvas">
+          <div class="obj g" style="left:16px;top:16px;width:300px;height:22px">Gôndola 01 · Bebidas</div>
+          <div class="obj g2 sel" style="left:70px;top:90px;width:240px;height:40px">Gôndola 02<br>Lavanderia | Mercearia</div>
+          <div class="obj g2" style="left:70px;top:170px;width:240px;height:40px">Gôndola 03</div>
+          <div class="obj il" style="left:360px;top:110px;width:90px;height:60px">Ilha 01</div>
+          <div class="obj fr" style="left:470px;top:16px;width:22px;height:200px;writing-mode:vertical-rl">Geladeiras</div>
+          <div class="obj ck" style="left:80px;top:300px;width:50px;height:34px">Caixa 1</div>
+          <div class="obj ck" style="left:150px;top:300px;width:50px;height:34px">Caixa 2</div>
+          <div class="door"><span>Entrada</span></div>
+        </div>
+        <div class="side">
+          <h3>Gôndola 02</h3>
+          <div class="f">O que é
+            <div class="chips"><span class="chip">Parede</span><span class="chip on">Dupla</span><span class="chip">Ilha</span><span class="chip">Geladeira</span><span class="chip">Balcão</span><span class="chip">Caixa</span></div>
+          </div>
+          <div class="f">Tamanho
+            <div class="chips"><span class="chip">1,3 m</span><span class="chip on">2,6 m</span><span class="chip">3,9 m</span><span class="chip">5,2 m</span></div>
+          </div>
+          <div class="f">Frente
+            <div class="sel-in"><span><span class="dot" style="background:#2563eb"></span>Lavanderia</span>▾</div>
+          </div>
+          <div class="f">Verso
+            <div class="sel-in"><span><span class="dot" style="background:#7c3aed"></span>Mercearia</span>▾</div>
+          </div>
+          <div class="prev">Como vai ficar (frente)
+            <div class="shelf"><span style="background:#bfdbfe"></span><span style="background:#bfdbfe"></span><span style="background:#bfdbfe"></span><span style="background:#bfdbfe"></span></div>
+            <div class="shelf"><span style="background:#bfdbfe"></span><span style="background:#bfdbfe"></span><span style="background:#bfdbfe"></span><span style="background:#e2e8f0"></span></div>
+            <div class="shelf"><span style="background:#bfdbfe"></span><span style="background:#bfdbfe"></span><span style="background:#e2e8f0"></span><span style="background:#e2e8f0"></span></div>
+            15 produtos de Lavanderia
+          </div>
+          <span class="adv">Ajustar produto por produto (planograma) →</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="label">Celular</div>
+    <div class="phone">
+      <div class="pt"><b>Supermercado Coelho</b><span class="btn pri" style="padding:6px 10px">▶ 3D</span></div>
+      <div class="pc">
+        <div class="obj g" style="left:12px;top:14px;width:200px;height:16px;font-size:9px">Bebidas</div>
+        <div class="obj g2 sel" style="left:40px;top:70px;width:170px;height:30px;font-size:9px">Lavanderia | Mercearia</div>
+        <div class="obj g2" style="left:40px;top:130px;width:170px;height:30px;font-size:9px">Gôndola 03</div>
+        <div class="obj il" style="left:220px;top:70px;width:50px;height:40px;font-size:9px">Ilha</div>
+        <div class="obj ck" style="left:50px;top:220px;width:36px;height:26px;font-size:9px">Caixa</div>
+        <div class="door" style="left:40%;width:70px"><span>Entrada</span></div>
+      </div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <b style="font-size:14px">Gôndola 02</b>
+        <div class="chips" style="margin-top:8px"><span class="chip">Parede</span><span class="chip on">Dupla</span><span class="chip">Ilha</span><span class="chip">Caixa</span></div>
+        <div class="f" style="margin-top:10px">Frente<div class="sel-in"><span>Lavanderia</span>▾</div></div>
+        <div class="f" style="margin-top:8px">Verso<div class="sel-in"><span>Mercearia</span>▾</div></div>
+        <div class="addbar"><span class="add">+ Gôndola</span><span class="add">+ Ilha</span><span class="add">+ Caixa</span><span class="add">+ Balcão</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>O que muda:</b><br>
+  • <b>Uma tela só</b> em "Lojas › Montar loja", com 3 passos: tamanho e entrada, móveis, produtos. Os produtos entram ao escolher a categoria: não precisa abrir o planograma.<br>
+  • <b>Móveis prontos</b> com tamanho de mercado; tocou, apareceu; o tipo (parede, dupla, ilha, caixa, balcão) dá para trocar depois.<br>
+  • <b>Frente e verso</b> de cada gôndola com uma categoria cada; o passo 3 tem o "Preencher tudo por categoria" (o Montar loja de hoje).<br>
+  • <b>"Ver em 3D"</b> sempre no topo.<br>
+  • O editor de mapa de hoje (trade, negociação, Space ID) e o planograma continuam para quem precisa de detalhe, como "ajuste avançado".<br>
+  • <b>WMS fica fora</b> desta tela: os fundos da loja continuam no WMS.
+</div>
+</body>
+</html>

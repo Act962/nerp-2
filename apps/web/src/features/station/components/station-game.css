@@ -1,0 +1,441 @@
+/* Visual game do Órbita Station (aprovado em 04/11/2026): botões com relevo, abas com gradiente, painéis com borda
+   luminosa. Só vale dentro da estação; o resto do Órbita segue o design system. */
+.sg {
+  --sg-deep: #0b1033;
+  --sg-panel-top: #16205a;
+  --sg-panel-bottom: #0f1645;
+  --sg-row-top: #1c2868;
+  --sg-row-bottom: #172057;
+  --sg-line: rgba(120, 150, 255, 0.28);
+  --sg-glow: rgba(70, 110, 255, 0.35);
+  --sg-muted: #9aa6d8;
+  --sg-heading: #8fa2ff;
+  --sg-shadow: #070a24;
+  --sg-blue-top: #5b8bff;
+  --sg-blue: #3b6cff;
+  --sg-blue-dark: #1d3fb8;
+  --sg-green-top: #5df27f;
+  --sg-green: #2fcf5b;
+  --sg-green-dark: #1b8f3a;
+  --sg-red-top: #ff6f5f;
+  --sg-red: #ff4b3e;
+  --sg-red-dark: #b8231a;
+  --sg-gold: #ffd23f;
+  --sg-idle-top: #2a3a8f;
+  --sg-idle-bottom: #1a2566;
+}
+
+.sg-panel {
+  border-radius: 22px;
+  color: #eef2ff;
+  background: linear-gradient(180deg, var(--sg-panel-top), var(--sg-panel-bottom));
+  border: 1px solid var(--sg-line);
+  box-shadow: 0 8px 0 var(--sg-shadow), 0 0 36px var(--sg-glow);
+}
+
+.sg-popup {
+  border-radius: 24px;
+  color: #eef2ff;
+  background: linear-gradient(180deg, #1a2670, #111a52);
+  border: 2px solid rgba(110, 150, 255, 0.55);
+  box-shadow: 0 10px 0 var(--sg-shadow), 0 0 56px rgba(70, 110, 255, 0.45);
+}
+
+.sg-heading {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sg-heading);
+}
+
+.sg-muted {
+  color: var(--sg-muted);
+}
+
+/* Abas: a ativa com gradiente azul e risco claro embaixo. */
+.sg-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+
+.sg-tab {
+  padding: 11px 4px 9px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sg-muted);
+  background: #121a4c;
+  border-bottom: 3px solid #0b1238;
+}
+
+.sg-tab[aria-selected="true"] {
+  color: #eef2ff;
+  background: linear-gradient(180deg, #3f63ff, #2643c9);
+  border-bottom-color: #6f8dff;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* Linha de contagem (filtro): ponto que brilha, nome e o número numa pílula. */
+.sg-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  background: linear-gradient(180deg, var(--sg-row-top), var(--sg-row-bottom));
+  border: 1px solid rgba(120, 150, 255, 0.18);
+  box-shadow: 0 3px 0 #0a0f33;
+}
+
+.sg-row:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sg-dot {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  box-shadow: 0 0 10px currentColor;
+}
+
+.sg-pill {
+  min-width: 40px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  background: #0c1240;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* Botões com relevo: a sombra dura embaixo é o "degrau"; apertado, ele afunda. */
+.sg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: transform 80ms ease, box-shadow 80ms ease, filter 120ms ease;
+}
+
+.sg-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.sg-btn:active:not(:disabled) {
+  transform: translateY(4px);
+}
+
+.sg-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.sg-btn-sm {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.sg-go {
+  background: linear-gradient(180deg, var(--sg-green-top), var(--sg-green));
+  box-shadow: 0 5px 0 var(--sg-green-dark), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+.sg-go:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--sg-green-dark), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+.sg-danger {
+  background: linear-gradient(180deg, var(--sg-red-top), var(--sg-red));
+  box-shadow: 0 5px 0 var(--sg-red-dark), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sg-danger:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--sg-red-dark), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sg-ghost {
+  background: linear-gradient(180deg, var(--sg-idle-top), var(--sg-idle-bottom));
+  box-shadow: 0 5px 0 #0a0f33, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+.sg-ghost:active:not(:disabled) {
+  box-shadow: 0 1px 0 #0a0f33, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Botões redondos da barra de cima, com contagem em vermelho. */
+.sg-icon-btn {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 14px;
+  color: #eef2ff;
+  background: linear-gradient(180deg, var(--sg-idle-top), var(--sg-idle-bottom));
+  border: 1px solid rgba(140, 170, 255, 0.3);
+  box-shadow: 0 5px 0 #0a0f33, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.sg-icon-btn:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #0a0f33, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+.sg-icon-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--sg-blue-top), var(--sg-blue));
+  box-shadow: 0 5px 0 var(--sg-blue-dark), 0 0 22px rgba(90, 130, 255, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.sg-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sg-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  place-items: center;
+  border-radius: 11px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(180deg, var(--sg-red-top), var(--sg-red));
+  border: 2px solid var(--sg-deep);
+  box-shadow: 0 2px 0 var(--sg-red-dark);
+}
+
+/* Número da doca e etiqueta de papel do endereço. */
+.sg-badge-gold {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 11px;
+  font-weight: 900;
+  font-size: 17px;
+  color: #2a1a00;
+  background: linear-gradient(180deg, #ffe066, #f5b800);
+  box-shadow: 0 3px 0 #9a6f00;
+}
+
+.sg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(180deg, #4f7dff, var(--sg-blue-dark));
+  box-shadow: 0 3px 0 #10257a;
+}
+
+.sg-address {
+  font-family: ui-monospace, monospace;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 18px rgba(120, 160, 255, 0.6);
+}
+
+.sg-input {
+  height: 36px;
+  width: 100%;
+  border-radius: 10px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: #eef2ff;
+  background: #0c1240;
+  border: 1px solid rgba(140, 170, 255, 0.3);
+}
+
+/* Indicadores do jogo na barra de cima (nível, pontos, ranking, atividades e tarefas). */
+.sg-stat {
+  display: flex;
+  height: 50px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 6px;
+  border-radius: 16px;
+  color: #eef2ff;
+  background: linear-gradient(180deg, var(--sg-idle-top), var(--sg-idle-bottom));
+  border: 1px solid rgba(140, 170, 255, 0.3);
+  box-shadow: 0 5px 0 #0a0f33, inset 0 2px 0 rgba(255, 255, 255, 0.18);
+}
+
+.sg-stat-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
+}
+
+.sg-stat-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sg-muted);
+}
+
+.sg-stat-value {
+  display: block;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sg-progress {
+  width: 76px;
+  height: 6px;
+  margin-top: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #0c1240;
+}
+
+.sg-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--sg-green-top), var(--sg-green));
+}
+
+/* Pontos ganhos no galpão (spec 0143): aviso com moedas subindo e, na meta do dia, confete. */
+.sg-stat-gold {
+  background: linear-gradient(180deg, #ffe066, #f5b800);
+  color: #2a1a00;
+  box-shadow: 0 5px 0 #9a6f00, 0 0 24px rgba(255, 210, 63, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+
+.sg-stat-gold .sg-stat-label {
+  color: #6b4a00;
+}
+
+.sg-burst {
+  position: absolute;
+  top: 96px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 18px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #eef2ff;
+  white-space: nowrap;
+  background: linear-gradient(180deg, #1a2670, #111a52);
+  border: 2px solid rgba(255, 210, 63, 0.7);
+  box-shadow: 0 6px 0 var(--sg-shadow), 0 0 40px rgba(255, 210, 63, 0.45);
+  transform: translateX(-50%);
+  animation: sg-burst-in 2.6s ease forwards;
+}
+
+.sg-burst-goal {
+  top: 38%;
+  padding: 16px 26px;
+  font-size: 22px;
+  animation-duration: 4.2s;
+}
+
+.sg-coins {
+  position: relative;
+  width: 28px;
+  height: 28px;
+}
+
+.sg-coin {
+  position: absolute;
+  inset: 0;
+  width: 28px;
+  height: 28px;
+  animation: sg-coin-rise 1.2s ease-out forwards;
+}
+
+.sg-coin:nth-child(2) { animation-delay: 0.1s; left: -10px; }
+.sg-coin:nth-child(3) { animation-delay: 0.2s; left: 10px; }
+.sg-coin:nth-child(4) { animation-delay: 0.3s; left: -4px; }
+.sg-coin:nth-child(5) { animation-delay: 0.4s; left: 6px; }
+.sg-coin:nth-child(6) { animation-delay: 0.5s; left: 0; }
+
+.sg-confetti {
+  position: absolute;
+  inset: 0;
+}
+
+.sg-confetti > span {
+  position: absolute;
+  top: -20px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--sg-gold);
+  animation: sg-confetti-fall 2.8s cubic-bezier(0.3, 0.6, 0.6, 1) forwards;
+}
+
+.sg-confetti > span:nth-child(4n + 1) { background: var(--sg-green); }
+.sg-confetti > span:nth-child(4n + 2) { background: var(--sg-blue-top); }
+.sg-confetti > span:nth-child(4n + 3) { background: var(--sg-red); }
+
+@keyframes sg-burst-in {
+  0% { opacity: 0; transform: translate(-50%, 12px) scale(0.8); }
+  10% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  18% { transform: translate(-50%, 0) scale(1); }
+  85% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -14px); }
+}
+
+@keyframes sg-coin-rise {
+  0% { opacity: 0; transform: translateY(10px) scale(0.6); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-46px) scale(1); }
+}
+
+@keyframes sg-confetti-fall {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(105vh) rotate(540deg); opacity: 0.6; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-burst,
+  .sg-coin,
+  .sg-confetti > span {
+    animation-duration: 0.01s;
+    animation-iteration-count: 1;
+  }
+  .sg-burst { animation: none; }
+  .sg-confetti { display: none; }
+}

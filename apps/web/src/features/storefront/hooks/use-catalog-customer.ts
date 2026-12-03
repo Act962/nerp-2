@@ -1,22 +1,45 @@
 import { orpc } from "@/lib/orpc";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useUserStore } from "@/context/catalog/use-cart-session";
+import { ORPCError } from "@orpc/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-interface userCatalogProps {
-  email: string;
+interface UseCustomerProps {
   subdomain: string;
+  /** Só busca quando alguém diz estar logado; quem confere é o servidor. */
+  enabled: boolean;
 }
 
-export function useCustomer({ email, subdomain }: userCatalogProps) {
-  const { data, isLoading } = useQuery(
+export function useCustomer({ subdomain, enabled }: UseCustomerProps) {
+  const { data, isLoading, error } = useQuery(
     orpc.catalogSettings.getUser.queryOptions({
-      input: {
-        email,
-        subdomain,
-      },
-    })
+      input: { subdomain },
+      enabled,
+      retry: false,
+    }),
   );
-  return { data, isLoading };
+  return { data, isLoading, isSignedOut: isSignedOutError(error) };
+}
+
+/** A sessão do cliente acabou (ou nunca existiu neste aparelho). */
+export const isSignedOutError = (error: unknown) =>
+  error instanceof ORPCError && error.code === "FORBIDDEN";
+
+/** Sai da conta: apaga a sessão no servidor e o cliente guardado no aparelho. */
+export function useLogoutCustomer() {
+  const queryClient = useQueryClient();
+  const signOut = useUserStore((state) => state.signOut);
+  return useMutation(
+    orpc.catalogSettings.logoutCatalog.mutationOptions({
+      onSuccess: () => {
+        signOut();
+        queryClient.removeQueries({
+          queryKey: orpc.catalogSettings.getUser.key(),
+        });
+      },
+      onError: () => toast.error("Não consegui sair. Tente de novo."),
+    }),
+  );
 }
 
 export function updateCustomer() {
@@ -28,6 +51,6 @@ export function updateCustomer() {
       onError: () => {
         toast("Erro ao atualizar informações!");
       },
-    })
+    }),
   );
 }

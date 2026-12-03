@@ -61,7 +61,7 @@ export const getBilling = base
         where: { organizationId, createdAt: { gte: monthStart } },
       }),
       prisma.pdvPhoto.count({ where: { organizationId } }),
-      prisma.planogram.count({ where: { organizationId } }),
+      prisma.planogram.count({ where: { organizationId, purpose: "LOJA" } }),
       prisma.book.count({ where: { organizationId } }),
     ]);
 

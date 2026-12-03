@@ -38,7 +38,7 @@ export function criarConferenciaNoNerp(
     async codigosExistentes(tipo, codigos) {
       // Categoria ainda não guarda o código do ERP — o vínculo chega com o
       // sync de categorias.
-      if (tipo === "categoria") return null;
+      if (tipo === "categoria" || tipo === "enderecoWms") return null;
       if (codigos.length === 0) return new Set();
       const produtos = await prisma.product.findMany({
         where: { organizationId, erpCode: { in: [...new Set(codigos)] } },

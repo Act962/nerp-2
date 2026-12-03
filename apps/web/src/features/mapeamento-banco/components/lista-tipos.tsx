@@ -3,8 +3,13 @@
 import {
   BoxesIcon,
   FolderTreeIcon,
+  HandIcon,
+  LayersIcon,
+  MapPinIcon,
   PackageIcon,
+  PackageOpenIcon,
   PercentIcon,
+  RulerIcon,
   TagIcon,
   UsersIcon,
 } from "lucide-react";
@@ -26,6 +31,11 @@ export const ICONE_DO_TIPO: Record<
   cliente: UsersIcon,
   preco: TagIcon,
   promocao: PercentIcon,
+  enderecoWms: MapPinIcon,
+  loteWms: LayersIcon,
+  lotePickingWms: PackageOpenIcon,
+  pickingWms: HandIcon,
+  medidaProdutoWms: RulerIcon,
 };
 
 function origemResumida(resumo: ResumoDoTipo | undefined): string {

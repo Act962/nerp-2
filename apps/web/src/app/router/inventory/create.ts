@@ -1,4 +1,5 @@
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { p } from "./_shared";
 
@@ -16,6 +17,7 @@ export const createInventoryCount = p
   )
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context }) => {
+    await requireMemberPermission(context, ["estoque-ajustar"]);
     const created = await prisma.inventoryCount.create({
       data: {
         organizationId: context.org.id,

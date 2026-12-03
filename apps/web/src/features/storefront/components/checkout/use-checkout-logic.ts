@@ -16,6 +16,7 @@ import {
 import { useCart } from "@/hooks/use-cart";
 import { useQueryProductsOfCart } from "@/features/products/hooks/use-products";
 import { useCatalogBase } from "@/features/storefront/lib/catalog-base";
+import { isSignedOutError } from "@/features/storefront/hooks/use-catalog-customer";
 import { useOrbitaCheckout } from "@/features/storefront/hooks/use-orbita-checkout";
 import { normalizePhone } from "@/utils/format-phone";
 
@@ -30,7 +31,12 @@ export function useCheckoutLogic(subdomain: string) {
   const [guestPhone, setGuestPhone] = useState("");
   const { products, clearOrganizationCart } = useCart(subdomain);
   const catalogBase = useCatalogBase();
-  const { user } = useUserStore();
+  const { user, signOut } = useUserStore();
+  // Sessão do cliente vencida: o aparelho esquece a conta e a tela volta a pedir o login (ou o nome do convidado).
+  const onCheckoutError = (error: Error) => {
+    if (isSignedOutError(error)) signOut();
+    toast.error(error.message);
+  };
   const { data: catalogSettings } = useCatalogSettings({ subdomain });
   const userHasHydrated = useUserHasHydrated();
 
@@ -57,9 +63,7 @@ export function useCheckoutLogic(subdomain: string) {
       onSuccess: (data) => {
         window.location.href = data.url;
       },
-      onError: (error) => {
-        toast.error(error.message);
-      },
+      onError: onCheckoutError,
     }),
   );
 
@@ -71,9 +75,7 @@ export function useCheckoutLogic(subdomain: string) {
           `${catalogBase}/checkout/sucesso?pedido=${data.saleNumber}&venda=${data.saleId}`,
         );
       },
-      onError: (error) => {
-        toast.error(error.message);
-      },
+      onError: onCheckoutError,
     }),
   );
 
@@ -88,9 +90,7 @@ export function useCheckoutLogic(subdomain: string) {
           `${catalogBase}/checkout/sucesso?pedido=${data.saleNumber}&venda=${data.saleId}`,
         );
       },
-      onError: (error) => {
-        toast.error(error.message);
-      },
+      onError: onCheckoutError,
     }),
   );
 
@@ -293,6 +293,9 @@ export function useCheckoutLogic(subdomain: string) {
         notes: observations.trim() || undefined,
       },
       {
+        onError: (error) => {
+          if (isSignedOutError(error)) signOut();
+        },
         onSuccess: (data) => {
           clearOrganizationCart();
           router.push(
@@ -351,7 +354,6 @@ export function useCheckoutLogic(subdomain: string) {
       kitchenPurchase.mutate({
         domain: subdomain,
         products,
-        customerId: user?.id || "",
         notes: observations.trim() || undefined,
       });
       return;
@@ -360,8 +362,6 @@ export function useCheckoutLogic(subdomain: string) {
     purchase.mutate({
       domain: subdomain,
       products,
-      customerId: user?.id || "",
-      email: user?.email || "",
     });
   };
 

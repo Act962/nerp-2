@@ -115,6 +115,9 @@ export function PdvPhotoHistory({
                     alt="Foto do PDV"
                     fill
                     sizes="100px"
+                    // Foto gravada como endereço completo de outro site: vai direto, sem o otimizador (que só aceita os
+                    // sites configurados e derrubaria a tela inteira por uma foto).
+                    unoptimized={/^https?:\/\//i.test(key)}
                     className="object-cover transition hover:scale-105"
                   />
                 </a>

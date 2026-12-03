@@ -811,12 +811,16 @@ describe("módulos do MCP", () => {
     const cliente = await conectar(agente("todas"));
     const resultado = await cliente.callTool({
       name: "ajustar_estoque_por_contagem",
-      arguments: { produtoId: "p-1", quantidadeContada: 7 },
+      arguments: {
+        produtoId: "p-1",
+        quantidadeContada: 7,
+        motivo: "Inventário mensal",
+      },
     });
     expect(chamada.mock.calls[0][1]).toEqual({
       productId: "p-1",
       countedQuantity: 7,
-      description: undefined,
+      description: "Inventário mensal",
     });
     expect(jsonDe(resultado)).toMatchObject({ saldoDepois: 7, diferenca: -3 });
   });

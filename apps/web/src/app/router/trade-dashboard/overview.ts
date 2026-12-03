@@ -86,9 +86,9 @@ export const getTradeDashboard = base
       prisma.tradeCatalogPage.count({
         where: { catalog: { organizationId } },
       }),
-      prisma.planogram.count({ where: { organizationId } }),
-      prisma.planogram.count({ where: { organizationId, isActive: true } }),
-      prisma.planogramItem.count({ where: { organizationId } }),
+      prisma.planogram.count({ where: { organizationId, purpose: "LOJA" } }),
+      prisma.planogram.count({ where: { organizationId, purpose: "LOJA", isActive: true } }),
+      prisma.planogramItem.count({ where: { organizationId, planogram: { purpose: "LOJA" } } }),
       prisma.spaceNegotiation.count({ where: { organizationId } }),
       prisma.spaceNegotiation.count({
         where: {

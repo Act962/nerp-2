@@ -128,8 +128,12 @@ export const useCreateProduct = () => {
 
   return useMutation(
     orpc.products.create.mutationOptions({
-      onSuccess: () => {
+      onSuccess: ({ isStockIgnored }) => {
         // router.push("/produtos");
+        if (isStockIgnored)
+          toast.warning(
+            "Produto criado com saldo zero: você não tem permissão para movimentar estoque.",
+          );
 
         queryClient.invalidateQueries({
           queryKey: orpc.products.list.key(),

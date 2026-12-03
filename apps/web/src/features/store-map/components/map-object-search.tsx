@@ -33,6 +33,7 @@ const TYPE_LABELS: Record<MapObjectType, string> = {
   RESTRICTED_AREA: "Área restrita",
   PIN: "Pin",
   TEXT: "Texto",
+  PALLET_RACK: "Porta-palete",
 };
 
 // Gôndolas e ilhas são o alvo do promotor; o resto vem depois na lista.

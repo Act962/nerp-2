@@ -1,4 +1,5 @@
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { p } from "./_shared";
 
@@ -9,6 +10,7 @@ export const cancelInventoryCount = p
   .input(z.object({ id: z.string() }))
   .output(z.object({ id: z.string() }))
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(context, ["estoque-ajustar"]);
     const updated = await prisma.inventoryCount.updateMany({
       where: {
         id: input.id,

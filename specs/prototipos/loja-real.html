@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Móveis reais da loja</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2b2d33; color: #f1f5f9; font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  .tag { position: fixed; transform: translate(-50%, 0); font-size: 12px; font-weight: 600; background: rgba(15,23,42,.7); padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
+  .bar { position: fixed; left: 12px; top: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bar b { margin-right: 6px; }
+  .bar button { background: rgba(255,255,255,.08); color: #f1f5f9; border: 1px solid rgba(255,255,255,.15); border-radius: 999px; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+  #status { position: fixed; left: 12px; bottom: 12px; font-size: 12px; color: #cbd5e1; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="bar"><b>Móveis reais (3D Warehouse)</b><button id="floor">Piso claro</button></div>
+<div id="status">Carregando modelos…</div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#2b2d33");
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight("#ffffff", "#3a3d45", 0.8));
+const sun = new THREE.DirectionalLight("#ffffff", 2.2);
+sun.position.set(-8, 16, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 50 });
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+const floorMat = new THREE.MeshStandardMaterial({ color: "#2b2d33", roughness: 1 });
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), floorMat);
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI / 2.1;
+
+// ---------- leitura dos modelos: tira as linhas de contorno do SketchUp e troca para material com reflexo ----------
+const loader = new ColladaLoader();
+async function loadModel(dir) {
+  const collada = await loader.loadAsync(`modelos/${dir}/model.dae?v=${Date.now()}`);
+  const root = collada.scene;
+  root.updateMatrixWorld(true);
+  const lines = [];
+  root.traverse((child) => {
+    if (child.isLineSegments || child.isLine) lines.push(child);
+    if (child.isMesh) {
+      child.castShadow = true; child.receiveShadow = true;
+      const toStandard = (material) => {
+        const standard = new THREE.MeshStandardMaterial({
+          color: material.color ?? new THREE.Color("#ffffff"), map: material.map ?? null,
+          transparent: material.transparent || material.opacity < 1, opacity: material.opacity ?? 1,
+          side: THREE.DoubleSide, metalness: 0.35, roughness: 0.45,
+        });
+        if (standard.map) standard.map.colorSpace = THREE.SRGBColorSpace;
+        if (standard.transparent) { standard.depthWrite = false; standard.metalness = 0.1; standard.roughness = 0.05; }
+        return standard;
+      };
+      child.material = Array.isArray(child.material) ? child.material.map(toStandard) : toStandard(child.material);
+    }
+  });
+  lines.forEach((line) => line.parent.remove(line));
+  return root;
+}
+const findNode = (root, name) => { let found = null; root.traverse((child) => { if (!found && child.name === name) found = child; }); return found; };
+
+/** Peça do modelo "assada" na posição do mundo, com a base no chão e o centro em x/z = 0. `turn` gira para o comprimento ficar em x. */
+function bake(node, turn = 0) {
+  const clone = node.clone(true);
+  clone.matrixAutoUpdate = false;
+  clone.matrix.copy(node.matrixWorld);
+  const holder = new THREE.Group();
+  holder.add(clone);
+  holder.rotation.y = turn;
+  holder.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(holder);
+  const center = box.getCenter(new THREE.Vector3());
+  const outer = new THREE.Group();
+  holder.position.set(-center.x, -box.min.y, -center.z);
+  outer.add(holder);
+  outer.updateMatrixWorld(true);
+  return outer;
+}
+const sizeOf = (object) => new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+
+/** Cada instância com materiais próprios; a cor é trocada pelo "papel" do material (estrutura escura, detalhe vermelho...). */
+function recolor(object, rules) {
+  object.traverse((child) => {
+    if (!child.isMesh) return;
+    const swap = (material) => {
+      const next = material.clone();
+      const hsl = {}; next.color.getHSL(hsl);
+      for (const rule of rules) if (rule.match(next.color, hsl, next)) { next.color.set(rule.color); if (rule.metalness !== undefined) next.metalness = rule.metalness; break; }
+      return next;
+    };
+    child.material = Array.isArray(child.material) ? child.material.map(swap) : swap(child.material);
+  });
+}
+const isRed = (_color, hsl) => (hsl.h < 0.05 || hsl.h > 0.93) && hsl.s > 0.4 && hsl.l > 0.15;
+const isDark = (_color, hsl) => hsl.l < 0.22;
+
+// ---------- produtos (instanciados) ----------
+const COLORS = ["#d62828", "#f77f00", "#fcbf49", "#2a9d8f", "#264653", "#e76f51", "#3a86ff", "#8338ec", "#06d6a0", "#ef476f", "#ffffff", "#118ab2", "#8ac926", "#ffca3a"];
+const labelCanvas = document.createElement("canvas"); labelCanvas.width = 64; labelCanvas.height = 96;
+{ const ctx = labelCanvas.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, 64, 96); ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.fillRect(0, 60, 64, 12); ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.fillRect(12, 20, 40, 26); ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(16, 28, 32, 5); }
+const labelTexture = new THREE.CanvasTexture(labelCanvas); labelTexture.colorSpace = THREE.SRGBColorSpace;
+const kinds = {
+  box: { geometry: new RoundedBoxGeometry(1, 1, 1, 2, 0.06), material: new THREE.MeshStandardMaterial({ map: labelTexture, roughness: 0.55 }) },
+  bottle: { geometry: (() => { const g = new THREE.LatheGeometry([[0, 0], [0.42, 0], [0.48, 0.05], [0.48, 0.55], [0.36, 0.72], [0.18, 0.82], [0.17, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 14); g.translate(0, -0.5, 0); return g; })(), material: new THREE.MeshPhysicalMaterial({ roughness: 0.15, clearcoat: 1, transparent: true, opacity: 0.92 }) },
+  can: { geometry: new THREE.CylinderGeometry(0.5, 0.5, 1, 16), material: new THREE.MeshStandardMaterial({ metalness: 0.7, roughness: 0.3, map: labelTexture }) },
+};
+const buffers = { box: [], bottle: [], can: [] };
+let seed = 11; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+/** Produtos sobre uma prateleira, em coordenadas do mundo: de `from` a `to` (no eixo da prateleira), na linha da frente `front`, olhando para `facing`. */
+function fillShelf({ from, to, y, front, depth, maxHeight, facing, kind = null }) {
+  const along = to.clone().sub(from); const length = along.length(); along.normalize();
+  const quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), facing);
+  let distance = 0.03;
+  while (distance < length - 0.06) {
+    const type = kind ?? (rand() < 0.55 ? "box" : rand() < 0.6 ? "bottle" : "can");
+    const width = type === "box" ? 0.08 + rand() * 0.1 : type === "bottle" ? 0.08 : 0.07;
+    const height = Math.min(maxHeight, type === "box" ? 0.14 + rand() * 0.14 : type === "bottle" ? 0.24 + rand() * 0.08 : 0.12);
+    const color = new THREE.Color(COLORS[Math.floor(rand() * COLORS.length)]);
+    const facings = 1 + Math.floor(rand() * 3);
+    for (let f = 0; f < facings && distance + width < length - 0.02; f++) {
+      const rows = Math.max(1, Math.floor(depth / (width + 0.01)));
+      for (let row = 0; row < rows; row++) {
+        const position = from.clone().addScaledVector(along, distance + width / 2).add(front).addScaledVector(facing, -(row * (width + 0.01) + width / 2));
+        position.y = y + height / 2;
+        buffers[type].push({ matrix: new THREE.Matrix4().compose(position, quaternion, new THREE.Vector3(width, height, type === "box" ? width * 0.7 : width)), color });
+      }
+      distance += width + 0.008;
+    }
+    distance += 0.01;
+  }
+}
+function flushProducts() {
+  for (const [type, items] of Object.entries(buffers)) {
+    if (!items.length) continue;
+    const instanced = new THREE.InstancedMesh(kinds[type].geometry, kinds[type].material, items.length);
+    instanced.castShadow = true; instanced.receiveShadow = true;
+    items.forEach((item, index) => { instanced.setMatrixAt(index, item.matrix); instanced.setColorAt(index, item.color); });
+    scene.add(instanced);
+    items.length = 0;
+  }
+}
+
+// ---------- kit ----------
+const status = document.getElementById("status");
+const [gondolaModel, fridgeModel, islandModel] = await Promise.all(["gondola-central", "geladeira", "ilha"].map(loadModel));
+
+const gondolaModule = bake(findNode(gondolaModel, "_3__Island_Gondola"));
+const gondolaEnd = bake(findNode(gondolaModel, "End_Gondola"));
+const fridgeModule = bake(findNode(fridgeModel, "group_1"), Math.PI / 2);
+
+/** Prateleiras do módulo: grupos baixinhos (≈ 0,17 m) com o lado (frente/verso) pelo z do centro. */
+function shelvesOf(module) {
+  const shelves = [];
+  module.traverse((child) => {
+    if (!/^group_\d+$/.test(child.name)) return;
+    if (!/Gondola/.test(child.parent?.name ?? "")) return;
+    const box = new THREE.Box3().setFromObject(child);
+    const size = box.getSize(new THREE.Vector3());
+    if (size.y > 0.25 || Math.max(size.x, size.z) < 0.4) return;
+    shelves.push({ node: child, box, side: Math.sign(box.getCenter(new THREE.Vector3()).z) || 1 });
+  });
+  return shelves;
+}
+
+/**
+ * Gôndola montada pelos módulos do modelo: `modules` de 1 m, `shelves` prateleiras por lado (das de cima para baixo saem
+ * as extras), pontas opcionais, cor da estrutura e da régua.
+ */
+function realGondola({ modules = 4, shelves = 5, endCaps = true, color = "#1c1f26", accent = "#d0021b" }) {
+  const group = new THREE.Group();
+  const moduleLength = sizeOf(gondolaModule).x;
+  const endLength = sizeOf(gondolaEnd).x;
+  const total = modules * moduleLength;
+  for (let index = 0; index < modules; index++) {
+    const module = gondolaModule.clone(true);
+    module.position.x = -total / 2 + moduleLength * (index + 0.5);
+    group.add(module);
+  }
+  if (endCaps) for (const end of [-1, 1]) {
+    const cap = gondolaEnd.clone(true);
+    cap.position.x = end * (total / 2 + endLength / 2);
+    if (end < 0) cap.rotation.y = Math.PI;
+    group.add(cap);
+  }
+  recolor(group, [{ match: isRed, color: accent }, { match: isDark, color }]);
+  group.updateMatrixWorld(true);
+  // quantas prateleiras: some com as de cima que sobram (a base fica)
+  for (const module of group.children) {
+    const list = shelvesOf(module);
+    for (const side of [-1, 1]) {
+      const sideShelves = list.filter((shelf) => shelf.side === side).sort((first, second) => first.box.min.y - second.box.min.y);
+      sideShelves.forEach((shelf, level) => { if (level >= shelves) shelf.node.visible = false; });
+    }
+  }
+  return group;
+}
+
+function place(object, x, z, rotation, label) {
+  object.position.set(x, 0, z); object.rotation.y = rotation;
+  scene.add(object); object.updateMatrixWorld(true);
+  const el = Object.assign(document.createElement("div"), { className: "tag", textContent: label });
+  document.body.appendChild(el);
+  tags.push({ object, el });
+}
+const tags = [];
+
+/** Produtos nas prateleiras visíveis de uma gôndola já posicionada. */
+function stockGondola(gondola) {
+  gondola.updateMatrixWorld(true);
+  for (const part of gondola.children) {
+    const list = shelvesOf(part).filter((shelf) => shelf.node.visible);
+    for (const shelf of list) {
+      const box = new THREE.Box3().setFromObject(shelf.node);
+      const above = list.filter((other) => other.side === shelf.side && other.box.min.y > shelf.box.min.y + 0.05).sort((first, second) => first.box.min.y - second.box.min.y)[0];
+      const top = above ? new THREE.Box3().setFromObject(above.node).min.y : box.min.y + 0.45;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      // prateleira ao longo do maior lado no chão
+      const alongX = size.x >= size.z;
+      const half = (alongX ? size.x : size.z) / 2 - 0.02;
+      const facing = alongX ? new THREE.Vector3(0, 0, Math.sign(center.z - gondola.position.z) || 1) : new THREE.Vector3(Math.sign(center.x - gondola.position.x) || 1, 0, 0);
+      const outward = facing.clone().multiplyScalar((alongX ? size.z : size.x) / 2 - 0.04);
+      const from = center.clone().add(alongX ? new THREE.Vector3(-half, 0, 0) : new THREE.Vector3(0, 0, -half));
+      const to = center.clone().add(alongX ? new THREE.Vector3(half, 0, 0) : new THREE.Vector3(0, 0, half));
+      fillShelf({ from, to, y: box.min.y + 0.035, front: outward, depth: (alongX ? size.z : size.x) - 0.1, maxHeight: top - box.min.y - 0.08, facing });
+    }
+  }
+}
+
+window.__debug = { gondolaModule, shelvesOf, THREE };
+// vitrine
+const gondolaBlack = realGondola({ modules: 4, shelves: 5, color: "#1c1f26", accent: "#d0021b" });
+place(gondolaBlack, -3, -3, 0, "Gôndola dupla, 4 m, preta e vermelha");
+const gondolaWhite = realGondola({ modules: 3, shelves: 4, color: "#e5e7eb", accent: "#1d4ed8" });
+place(gondolaWhite, -3.5, 0.6, 0, "Gôndola dupla, 3 m, branca e azul, 4 prateleiras");
+stockGondola(gondolaBlack); stockGondola(gondolaWhite);
+
+const fridge = new THREE.Group();
+const fridgeLength = sizeOf(fridgeModule).x;
+for (let index = 0; index < 4; index++) { const module = fridgeModule.clone(true); module.position.x = -fridgeLength * 2 + fridgeLength * (index + 0.5); fridge.add(module); }
+place(fridge, 3.6, -4.2, 0, "Geladeira Refrimate, 4 módulos");
+{
+  const fridgeBox = new THREE.Box3().setFromObject(fridge);
+  for (let level = 0; level < 5; level++) {
+    const y = fridgeBox.min.y + 0.32 + level * 0.3;
+    fillShelf({ from: new THREE.Vector3(fridgeBox.min.x + 0.08, 0, 0), to: new THREE.Vector3(fridgeBox.max.x - 0.08, 0, 0), y, front: new THREE.Vector3(0, 0, fridgeBox.max.z - 0.14), depth: 0.45, maxHeight: 0.26, facing: new THREE.Vector3(0, 0, 1), kind: level % 2 ? "bottle" : "can" });
+  }
+}
+
+const island = bake(islandModel, sizeOf(islandModel).z > sizeOf(islandModel).x ? Math.PI / 2 : 0);
+place(island, 3.8, -0.6, 0, "Ilha (Fernando C.)");
+// caixas: um de cada modelo, para o usuário escolher
+const CHECKOUTS = [
+  { dir: "caixas/olympia-a", label: "Olympia A (Mirco G.)" },
+  { dir: "caixas/olympia-nssm", label: "Olympia NSSM (Mirco G.)" },
+  { dir: "caixas/kasa", label: "Check-Out Deck (Cengiz D.)" },
+  { dir: "caixas/eric", label: "Caixa (Eric)" },
+  { dir: "caixas/nicolas", label: "Caixa (Nicolas L. M.)" },
+  { dir: "caixas/alessandra", label: "Supermarket checkout (Alessandra)" },
+];
+const checkoutSizes = [];
+for (const [index, option] of CHECKOUTS.entries()) {
+  try {
+    const root = await loadModel(option.dir);
+    const size = sizeOf(root);
+    const model = bake(root, size.z > size.x ? Math.PI / 2 : 0);
+    const finalSize = sizeOf(model);
+    place(model, -5 + (index % 3) * 5.2, 4.6 + Math.floor(index / 3) * 4.4, 0, option.label);
+    checkoutSizes.push(`${option.label}: ${finalSize.x.toFixed(2)}×${finalSize.y.toFixed(2)}×${finalSize.z.toFixed(2)}`);
+  } catch (error) {
+    checkoutSizes.push(`${option.label}: erro ${error.message}`);
+  }
+}
+window.__checkoutSizes = checkoutSizes;
+
+// freezers horizontais e balcões de atendimento: uma fileira de cada
+const ROWS = [
+  { z: -9.5, items: [
+    { dir: "freezers/nicolas", label: "Freezer ilha (Nicolas L. M.)" },
+    { dir: "freezers/venax", label: "Freezer Venax 420 L" },
+    { dir: "freezers/metalfrio", label: "Freezer MetalFrio" },
+    { dir: "freezers/a", label: "Freezer horizontal A" },
+    { dir: "freezers/b", label: "Freezer horizontal B" },
+  ] },
+  { z: -14, items: [
+    { dir: "balcoes/trcd", label: "Balcão com cubas (Milton Doni)" },
+    { dir: "balcoes/trpd", label: "Balcão com prateleiras (Milton Doni)" },
+    { dir: "balcoes/trgd", label: "Balcão gancheira (Milton Doni)" },
+    { dir: "balcoes/kit817", label: "Balcão casa de carnes (Kit-817)" },
+  ] },
+];
+for (const row of ROWS) {
+  let cursor = -8;
+  for (const option of row.items) {
+    try {
+      const root = await loadModel(option.dir);
+      const size = sizeOf(root);
+      const model = bake(root, size.z > size.x ? Math.PI / 2 : 0);
+      const finalSize = sizeOf(model);
+      place(model, cursor + finalSize.x / 2, row.z, 0, option.label);
+      cursor += finalSize.x + 1.2;
+      checkoutSizes.push(`${option.label}: ${finalSize.x.toFixed(2)}×${finalSize.y.toFixed(2)}×${finalSize.z.toFixed(2)}`);
+    } catch (error) {
+      checkoutSizes.push(`${option.label}: erro ${error.message}`);
+    }
+  }
+}
+flushProducts();
+status.textContent = `Gôndola: módulo ${sizeOf(gondolaModule).x.toFixed(2)} m · ponta ${sizeOf(gondolaEnd).x.toFixed(2)} m · geladeira: módulo ${fridgeLength.toFixed(2)} m · ilha ${sizeOf(island).x.toFixed(2)} m`;
+
+// câmera
+const box = new THREE.Box3(); tags.forEach(({ object }) => box.expandByObject(object));
+const center = box.getCenter(new THREE.Vector3()); const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
+const focus = new URLSearchParams(location.search).get("foco");
+controls.target.copy(center);
+camera.position.copy(center).add(new THREE.Vector3(-0.5, 0.6, 0.65).normalize().multiplyScalar(radius * (camera.aspect < 1 ? 3.2 : 2.1)));
+if (focus) {
+  const item = tags.find(({ el }) => el.textContent.toLowerCase().includes(focus.toLowerCase()));
+  if (item) { const b = new THREE.Box3().setFromObject(item.object); const c = b.getCenter(new THREE.Vector3()); controls.target.copy(c); camera.position.copy(c).add(new THREE.Vector3(-0.45, 0.4, 0.8).normalize().multiplyScalar(b.getSize(new THREE.Vector3()).length() * 1.3)); }
+}
+document.getElementById("floor").onclick = (event) => {
+  const isLight = floorMat.color.getHexString() === "2b2d33";
+  floorMat.color.set(isLight ? "#e9e5da" : "#2b2d33"); scene.background.set(isLight ? "#f4f2ec" : "#2b2d33");
+  event.target.textContent = isLight ? "Fundo escuro" : "Piso claro";
+};
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const point = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update(); renderer.render(scene, camera);
+  for (const { object, el } of tags) {
+    if (!el.textContent) { el.style.display = "none"; continue; }
+    point.setFromMatrixPosition(object.matrixWorld).project(camera);
+    el.style.left = `${(point.x * 0.5 + 0.5) * innerWidth}px`; el.style.top = `${(-point.y * 0.5 + 0.5) * innerHeight + 16}px`;
+  }
+});
+</script>
+</body>
+</html>

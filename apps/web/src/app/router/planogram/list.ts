@@ -10,7 +10,7 @@ export const listPlanograms = base
   .input(z.object({}))
   .handler(async ({ context }) => {
     const planograms = await prisma.planogram.findMany({
-      where: { organizationId: context.org.id },
+      where: { organizationId: context.org.id, purpose: "LOJA" },
       orderBy: { updatedAt: "desc" },
       select: {
         id: true,

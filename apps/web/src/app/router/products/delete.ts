@@ -1,5 +1,6 @@
 import prisma from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { base } from "@/app/middlewares/base";
 import { requireAuthMiddleware } from "@/app/middlewares/auth";
@@ -7,8 +8,6 @@ import { requireOrgMiddleware } from "@/app/middlewares/org";
 
 export const deleteProduct = base
   .use(requireAuthMiddleware)
-  // Sem a org e o `findFirst` escopado, qualquer usuário autenticado apagava
-  // produto de outra empresa sabendo o id (IDOR, mesmo caso de `90cd7d6`).
   .use(requireOrgMiddleware)
   .route({
     method: "DELETE",
@@ -27,9 +26,16 @@ export const deleteProduct = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(context, ["produtos"], {
+      allowIntegration: true,
+    });
+    // `findFirst` com organizationId: sem o filtro, qualquer pessoa logada
+    // apagava produto (e o histórico de estoque dele) de outra empresa.
     const productExists = await prisma.product.findFirst({
-      where: { id: input.productId, organizationId: context.org.id },
-      select: { id: true, name: true },
+      where: {
+        id: input.productId,
+        organizationId: context.org.id,
+      },
     });
 
     if (!productExists) {

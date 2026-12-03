@@ -9,6 +9,8 @@ import { deviceRoutes } from "./device";
 import { desktopReleaseRoutes } from "./desktop-release";
 import { productsRoutes } from "./products";
 import { catalogSettingsRouter } from "./catalog";
+import { store3dRouter } from "./store-3d";
+import { storeBuilderRouter } from "./store-builder";
 import { catalogOrderRoutes } from "./catalog-order";
 import { stockRoutes } from "./stock";
 import { scannerRoutes } from "./scanner";
@@ -42,6 +44,8 @@ import { mapObjectRoutes } from "./map-object";
 import { mapAnnotationRoutes } from "./map-annotation";
 import { pdvPhotoRoutes } from "./pdv-photo";
 import { planogramRoutes } from "./planogram";
+import { wmsRoutes } from "./wms";
+import { stationRoutes } from "./station";
 import { bookRoutes } from "./book";
 import { bookFolderRoutes } from "./book-folder";
 import { spaceNegotiationRoutes } from "./space-negotiation";
@@ -93,6 +97,8 @@ export const router = {
   products: productsRoutes,
   categories: categoryRoutes,
   catalogSettings: catalogSettingsRouter,
+  store3d: store3dRouter,
+  storeBuilder: storeBuilderRouter,
   catalogOrder: catalogOrderRoutes,
   stocks: stockRoutes,
   scanner: scannerRoutes,
@@ -128,6 +134,8 @@ export const router = {
   pdvPhoto: pdvPhotoRoutes,
   promotor: promotorRoutes,
   planogram: planogramRoutes,
+  wms: wmsRoutes,
+  station: stationRoutes,
   book: bookRoutes,
   bookFolder: bookFolderRoutes,
   spaceNegotiation: spaceNegotiationRoutes,

@@ -1,4 +1,5 @@
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { base } from "@/app/middlewares/base";
 import { requireAuthMiddleware } from "@/app/middlewares/auth";
@@ -119,6 +120,9 @@ export const updateProduct = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(context, ["produtos"], {
+      allowIntegration: true,
+    });
     // `findFirst` com organizationId, não `findUnique` por id: sem o filtro,
     // qualquer usuário autenticado editaria produto de outra org (IDOR).
     const productExists = await prisma.product.findFirst({

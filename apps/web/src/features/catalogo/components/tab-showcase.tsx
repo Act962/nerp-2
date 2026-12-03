@@ -42,6 +42,7 @@ import {
 } from "@/features/storefront/lib/cores";
 import { ColorPicker } from "./color-picker";
 import type { TabProps } from "./mock/catalog-moc";
+import { Store3dSetting } from "@/features/store-3d/components/store-3d-setting";
 
 const MODOS: {
   valor: CatalogCategoryDisplay;
@@ -137,6 +138,12 @@ export function TabShowcase({ settings, setSettings }: TabProps) {
       </p>
 
       <Card className="gap-5 p-6">
+        <Store3dSetting
+          storeId={settings.store3dStoreId ?? null}
+          onChange={(storeId) =>
+            setSettings({ ...settings, store3dStoreId: storeId })
+          }
+        />
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <Label htmlFor="mostrar-ofertas">Botão de ofertas</Label>

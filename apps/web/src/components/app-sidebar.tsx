@@ -21,6 +21,8 @@ import {
 import {
   Aperture,
   Bell,
+  Warehouse,
+  Orbit,
   BookImage,
   Box,
   Briefcase,
@@ -61,7 +63,6 @@ import {
   ScanBarcode,
   Settings,
   ShoppingCart,
-  Sparkles,
   Store,
   Sun,
   Tag,
@@ -122,8 +123,6 @@ type NavItem = {
   icon: typeof LayoutDashboard;
   permission?: string;
   children?: NavItem[];
-  /** Grupo em evidência no menu (a porta das soluções além do ERP). */
-  destaque?: boolean;
   /** Solução marcada no onboarding: sobe no grupo e ganha o selo. */
   paraVoce?: boolean;
   /**
@@ -145,6 +144,9 @@ function navMatchesPath(item: NavItem, pathname: string): boolean {
   return (item.children ?? []).some((child) => navMatchesPath(child, pathname));
 }
 
+// Uma pasta por área do negócio, cada tela em um lugar só. Pasta sem
+// `permission`: quem manda é a chave de cada filho, e a pasta some sozinha
+// quando nenhum filho sobrevive ao filtro.
 const navigation: NavItem[] = [
   {
     name: "Dashboard",
@@ -153,8 +155,8 @@ const navigation: NavItem[] = [
     permission: "dashboard",
   },
   {
-    name: "ERP",
-    href: "/vendas/novo",
+    name: "Vendas",
+    href: "/vendas",
     icon: ShoppingCart,
     children: [
       { name: "PDV", href: "/vendas/novo", icon: ScanBarcode },
@@ -166,10 +168,16 @@ const navigation: NavItem[] = [
         permission: "caixa",
       },
       {
-        name: "Mídia",
-        href: "/vendas/midia",
-        icon: MonitorPlay,
-        permission: "midia-pdv",
+        name: "Pedidos",
+        href: "/pedidos",
+        icon: ChefHat,
+        permission: "pedidos",
+      },
+      {
+        name: "Catálogo Online",
+        href: "/catalogo",
+        icon: Store,
+        permission: "catalogo",
       },
       {
         name: "Cupons",
@@ -178,65 +186,122 @@ const navigation: NavItem[] = [
         permission: "cupom-designer",
       },
       {
+        name: "Mídia do PDV",
+        href: "/vendas/midia",
+        icon: MonitorPlay,
+        permission: "midia-pdv",
+      },
+      {
         name: "Leitor de Código",
         href: "/vendas/leitor",
         icon: QrCode,
       },
+    ],
+  },
+  {
+    name: "Produtos e Estoque",
+    href: "/produtos",
+    icon: Package,
+    jornada: "sidebar-grupo-produtos",
+    children: [
       {
         name: "Produtos",
         href: "/produtos",
         icon: Package,
         permission: "produtos",
-        jornada: "sidebar-grupo-produtos",
-        children: [
-          { name: "Produtos", href: "/produtos", icon: Package },
-          {
-            name: "Categorias",
-            href: "/produtos/categorias",
-            icon: Tag,
-            jornada: "sidebar-categorias",
-          },
-          {
-            name: "Tabelas de preço",
-            href: "/precos",
-            icon: Tags,
-            permission: "precos",
-          },
-        ],
+      },
+      {
+        name: "Categorias",
+        href: "/produtos/categorias",
+        icon: Tag,
+        permission: "produtos",
+        jornada: "sidebar-categorias",
+      },
+      {
+        name: "Tabelas de preço",
+        href: "/precos",
+        icon: Tags,
+        permission: "precos",
       },
       {
         name: "Estoque",
         href: "/estoque",
         icon: Box,
         permission: "estoque",
-        children: [
-          {
-            name: "Movimentações",
-            href: "/estoque/movimentacoes",
-            icon: TrendingUp,
-          },
-          {
-            name: "Entradas de nota",
-            href: "/estoque/entradas",
-            icon: PackagePlus,
-          },
-          {
-            name: "Coletor",
-            href: "/estoque/coletor",
-            icon: ScanBarcode,
-          },
-          {
-            name: "Inventários",
-            href: "/estoque/inventarios",
-            icon: ClipboardList,
-          },
-        ],
       },
       {
-        name: "Catálogo Online",
-        href: "/catalogo",
-        icon: Store,
-        permission: "catalogo",
+        name: "Movimentações",
+        href: "/estoque/movimentacoes",
+        icon: TrendingUp,
+        permission: "estoque",
+      },
+      {
+        name: "Entradas de nota",
+        href: "/estoque/entradas",
+        icon: PackagePlus,
+        permission: "estoque",
+      },
+      {
+        name: "Inventários",
+        href: "/estoque/inventarios",
+        icon: ClipboardList,
+        permission: "estoque",
+      },
+    ],
+  },
+  {
+    name: "WMS",
+    href: "/wms",
+    icon: Warehouse,
+    children: [
+      {
+        name: "Armazéns",
+        href: "/wms",
+        icon: Warehouse,
+        permission: "estoque",
+      },
+      {
+        name: "Tarefas",
+        href: "/wms/tarefas",
+        icon: ClipboardList,
+        permission: "estoque",
+      },
+      {
+        name: "Coletor",
+        href: "/estoque/coletor",
+        icon: ScanBarcode,
+        permission: "estoque",
+      },
+      {
+        name: "Frota",
+        href: "/wms/frota",
+        icon: Truck,
+        permission: "estoque",
+      },
+    ],
+  },
+  {
+    name: "Cadastros",
+    href: "/clientes",
+    icon: UsersIcon,
+    children: [
+      {
+        name: "Clientes",
+        href: "/clientes",
+        icon: UsersIcon,
+        permission: "clientes",
+      },
+      {
+        name: "Fornecedores",
+        href: "/fornecedores",
+        icon: Building2,
+        permission: "fornecedores",
+      },
+      {
+        name: "Colaboradores",
+        href: "/colaboradores",
+        icon: UserCircle2,
+        permission: "colaboradores",
       },
     ],
   },
@@ -247,37 +312,95 @@ const navigation: NavItem[] = [
     permission: "financeiro",
   },
   {
-    name: "Clientes",
-    href: "/clientes",
-    icon: UsersIcon,
-    permission: "clientes",
-  },
-  {
-    name: "Fornecedores",
-    href: "/fornecedores",
-    icon: Building2,
-    permission: "fornecedores",
-  },
-  {
-    name: "Calendário de Ações",
-    href: "/trade/calendario",
-    icon: CalendarDays,
-    permission: "trade-calendario",
-  },
-  {
-    name: "Integrações",
-    href: "/integracoes",
-    icon: Plug,
-    permission: "integracoes",
-  },
-  {
-    // O que vai além do ERP, agrupado por interesse: cada usuário abre só o
-    // que é do seu mundo. Em destaque porque é a porta das soluções.
-    name: "Mais Soluções",
-    href: "/aplicativos",
-    icon: Sparkles,
-    destaque: true,
+    name: "Força de Vendas",
+    href: "/vendas/forca-de-vendas/pedidos",
+    icon: Briefcase,
     children: [
+      {
+        name: "Pedidos recebidos",
+        href: "/vendas/forca-de-vendas/pedidos",
+        icon: ClipboardList,
+        permission: "forca-vendas-gestao",
+      },
+      {
+        name: "Carteiras",
+        href: "/vendas/forca-de-vendas/carteiras",
+        icon: UsersIcon,
+        permission: "forca-vendas-gestao",
+      },
+      {
+        name: "Vendedores",
+        href: "/vendas/forca-de-vendas/vendedores",
+        icon: UserCircle2,
+        permission: "forca-vendas-gestao",
+      },
+      {
+        name: "Mapa e visitas",
+        href: "/vendas/forca-de-vendas/mapa",
+        icon: MapPinned,
+        permission: "forca-vendas-gestao",
+      },
+      {
+        name: "Avisos",
+        href: "/vendas/forca-de-vendas/avisos",
+        icon: Megaphone,
+        permission: "forca-vendas-gestao",
+      },
+      {
+        name: "Política comercial",
+        href: "/vendas/forca-de-vendas/configuracoes",
+        icon: Settings,
+        permission: "forca-vendas-gestao",
+      },
+    ],
+  },
+  {
+    name: "Trade Marketing",
+    href: "/trade/painel",
+    icon: Megaphone,
+    children: [
+      {
+        name: "Painel do Trade",
+        href: "/trade/painel",
+        icon: LayoutDashboard,
+        permission: "trade-painel",
+      },
+      {
+        name: "Calendário de Ações",
+        href: "/trade/calendario",
+        icon: CalendarDays,
+        permission: "trade-calendario",
+      },
+      {
+        name: "Mapa de Campo",
+        href: "/trade/mapa-de-campo",
+        icon: MapIcon,
+        permission: "mapa-de-campo",
+      },
+      {
+        name: "Lojas e Mapas",
+        href: "/lojas",
+        icon: MapPinned,
+        permission: "lojas",
+      },
+      {
+        name: "Loja 3D",
+        href: "/station",
+        icon: Orbit,
+        permission: "station",
+      },
+      {
+        name: "Planograma",
+        href: "/trade/planograma",
+        icon: LayoutGrid,
+        permission: "planograma",
+      },
+      {
+        name: "Catálogo PDV",
+        href: "/trade/catalogo-pdv",
+        icon: Tag,
+        permission: "catalogo-pdv",
+      },
       {
         name: "Books de PDV",
         href: "/books?aba=approval",
@@ -293,142 +416,22 @@ const navigation: NavItem[] = [
         ],
       },
       {
-        name: "Trade Marketing",
-        href: "/lojas",
-        icon: Megaphone,
-        children: [
-          {
-            name: "Painel do Trade",
-            href: "/trade/painel",
-            icon: LayoutDashboard,
-            permission: "trade-painel",
-          },
-          {
-            name: "Mapa de Campo",
-            href: "/trade/mapa-de-campo",
-            icon: MapIcon,
-            permission: "mapa-de-campo",
-          },
-          {
-            name: "Lojas e Mapas",
-            href: "/lojas",
-            icon: MapPinned,
-            permission: "lojas",
-          },
-          {
-            name: "Cadastros de Trade",
-            href: "/trade/cadastros",
-            icon: Library,
-            permission: "trade-cadastros",
-          },
-          {
-            name: "Catálogo PDV",
-            href: "/trade/catalogo-pdv",
-            icon: Tag,
-            permission: "catalogo-pdv",
-          },
-          {
-            name: "Planograma",
-            href: "/trade/planograma",
-            icon: LayoutGrid,
-            permission: "planograma",
-          },
-          {
-            name: "TradeGram",
-            href: "/trade/tradegram",
-            icon: Aperture,
-            permission: "tradegram",
-          },
-          {
-            name: "Interesses (TradeGram)",
-            href: "/trade/interesses",
-            icon: Inbox,
-            permission: "trade-interesses",
-          },
-          {
-            name: "Contratos",
-            href: "/trade/contratos",
-            icon: FileText,
-            permission: "contratos",
-          },
-          // Os dois apps de campo ficam juntos no fim da lista: é o par que o
-          // gestor abre no celular, não algo que ele configura.
-          {
-            name: "App Promotor",
-            href: "/promotor",
-            icon: Camera,
-            permission: "promotor",
-          },
-          {
-            // Mesmo motor do App Promotor + aba "Estou aqui" para registrar
-            // presença ao vivo — reusa `/vendedor` com `mode='vendedor'`.
-            name: "App Vendedor",
-            href: "/vendedor",
-            icon: MapPinned,
-            permission: "vendedor",
-          },
-          {
-            name: "App Força de Vendas",
-            href: "/forca-de-vendas",
-            icon: Briefcase,
-            permission: "forca-vendas",
-          },
-          {
-            name: "App QR Preço",
-            href: "/trade/qr-preco",
-            icon: ScanBarcode,
-            permission: "qr-preco",
-          },
-          {
-            name: "Configurações",
-            href: "/trade/configuracoes",
-            icon: Settings,
-            children: [
-              {
-                name: "Distribuidores",
-                href: "/trade/distribuidores",
-                icon: Truck,
-                permission: "distribuidores",
-              },
-              {
-                name: "Diretório de Empresas",
-                href: "/trade/diretorio",
-                icon: Building2,
-                permission: "diretorio",
-              },
-              {
-                name: "Cupons",
-                href: "/trade/cupons",
-                icon: Ticket,
-                permission: "cupons",
-              },
-              {
-                name: "Insights do Cliente",
-                href: "/trade/insights",
-                icon: TrendingUp,
-                permission: "insights",
-              },
-              {
-                name: "Plano & Assinatura",
-                href: "/trade/plano",
-                icon: CreditCard,
-                permission: "plano",
-              },
-              {
-                name: "Vínculos de Promotores",
-                href: "/trade/promotor-vinculos",
-                icon: UsersIcon,
-                permission: "promotor-vinculos",
-              },
-            ],
-          },
-        ],
+        name: "Contratos",
+        href: "/trade/contratos",
+        icon: FileText,
+        permission: "contratos",
       },
       {
-        name: "Catálogo Promocional",
-        href: "/catalogo-promocional",
-        icon: Tag,
-        permission: "catalogo-promocional",
+        name: "TradeGram",
+        href: "/trade/tradegram",
+        icon: Aperture,
+        permission: "tradegram",
+      },
+      {
+        name: "Interesses (TradeGram)",
+        href: "/trade/interesses",
+        icon: Inbox,
+        permission: "trade-interesses",
       },
       {
         name: "Ranking de Equipes",
@@ -437,58 +440,62 @@ const navigation: NavItem[] = [
         permission: "ranking",
       },
       {
-        // Antes "Dashboard da organização": o painel alimentado pela API/ERP.
-        name: "Dashboard API",
-        href: "/dashboard-organizacao",
-        icon: LayoutDashboard,
-        permission: "dashboard-org",
+        name: "Cadastros de Trade",
+        href: "/trade/cadastros",
+        icon: Library,
+        permission: "trade-cadastros",
       },
       {
-        name: "Força de Vendas",
-        href: "/vendas/forca-de-vendas/pedidos",
-        icon: Briefcase,
+        name: "Configurações",
+        href: "/trade/configuracoes",
+        icon: Settings,
         children: [
           {
-            name: "Pedidos (receptor)",
-            href: "/vendas/forca-de-vendas/pedidos",
-            icon: ClipboardList,
-            permission: "forca-vendas-gestao",
+            name: "Distribuidores",
+            href: "/trade/distribuidores",
+            icon: Truck,
+            permission: "distribuidores",
           },
           {
-            name: "Carteiras",
-            href: "/vendas/forca-de-vendas/carteiras",
+            name: "Diretório de Empresas",
+            href: "/trade/diretorio",
+            icon: Building2,
+            permission: "diretorio",
+          },
+          {
+            name: "Cupons",
+            href: "/trade/cupons",
+            icon: Ticket,
+            permission: "cupons",
+          },
+          {
+            name: "Insights do Cliente",
+            href: "/trade/insights",
+            icon: TrendingUp,
+            permission: "insights",
+          },
+          {
+            name: "Plano & Assinatura",
+            href: "/trade/plano",
+            icon: CreditCard,
+            permission: "plano",
+          },
+          {
+            name: "Vínculos de Promotores",
+            href: "/trade/promotor-vinculos",
             icon: UsersIcon,
-            permission: "forca-vendas-gestao",
-          },
-          {
-            name: "Vendedores",
-            href: "/vendas/forca-de-vendas/vendedores",
-            icon: UserCircle2,
-            permission: "forca-vendas-gestao",
-          },
-          {
-            name: "Mapa e visitas",
-            href: "/vendas/forca-de-vendas/mapa",
-            icon: MapPinned,
-            permission: "forca-vendas-gestao",
-          },
-          {
-            name: "Avisos",
-            href: "/vendas/forca-de-vendas/avisos",
-            icon: Megaphone,
-            permission: "forca-vendas-gestao",
-          },
-          {
-            name: "Política comercial",
-            href: "/vendas/forca-de-vendas/configuracoes",
-            icon: Settings,
-            permission: "forca-vendas-gestao",
+            permission: "promotor-vinculos",
           },
         ],
       },
+    ],
+  },
+  {
+    name: "Marketing e Atendimento",
+    href: "/whatsapp",
+    icon: MessageCircle,
+    children: [
       {
-        // Item pai sem `permission`: quem manda é a chave de cada filho, e o pai
-        // some sozinho quando nenhum filho sobrevive ao filtro.
         name: "WhatsApp",
         href: "/whatsapp",
         icon: MessageCircle,
@@ -532,25 +539,20 @@ const navigation: NavItem[] = [
         ],
       },
       {
-        name: "Pedidos",
-        href: "/pedidos",
-        icon: ChefHat,
-        permission: "pedidos",
-        children: [
-          {
-            name: "Pedidos",
-            href: "/pedidos",
-            icon: ChefHat,
-            permission: "pedidos",
-          },
-          {
-            name: "Colaboradores",
-            href: "/colaboradores",
-            icon: UserCircle2,
-            permission: "colaboradores",
-          },
-        ],
+        name: "Catálogo Promocional",
+        href: "/catalogo-promocional",
+        icon: Tag,
+        permission: "catalogo-promocional",
       },
+    ],
+  },
+  {
+    // Os apps de campo abrem no navegador do celular; o NERP Caixa é o único
+    // que se instala na máquina.
+    name: "Aplicativos",
+    href: "/aplicativos",
+    icon: MonitorDown,
+    children: [
       {
         name: "App Promotor",
         href: "/promotor",
@@ -572,12 +574,42 @@ const navigation: NavItem[] = [
         permission: "forca-vendas",
       },
       {
-        // Download do NERP Caixa (Tauri) — o único app que se INSTALA na
-        // máquina, os outros abrem no navegador do celular.
-        name: "Aplicativos offline",
+        name: "App QR Preço",
+        href: "/trade/qr-preco",
+        icon: ScanBarcode,
+        permission: "qr-preco",
+      },
+      {
+        name: "NERP Caixa (offline)",
         href: "/aplicativos",
         icon: MonitorDown,
         permission: "aplicativos",
+      },
+    ],
+  },
+  {
+    name: "Sistema",
+    href: "/configuracoes",
+    icon: Settings,
+    children: [
+      {
+        name: "Configurações",
+        href: "/configuracoes",
+        icon: Settings,
+        permission: "configuracoes",
+      },
+      {
+        name: "Integrações",
+        href: "/integracoes",
+        icon: Plug,
+        permission: "integracoes",
+      },
+      {
+        // O painel alimentado pela API/ERP.
+        name: "Dashboard API",
+        href: "/dashboard-organizacao",
+        icon: LayoutDashboard,
+        permission: "dashboard-org",
       },
     ],
   },
@@ -615,9 +647,12 @@ export function AppSidebar() {
 
   // Rede de segurança: se a consulta do member falhar, o filtro esconderia
   // TODOS os itens (nenhuma permissão conhecida) e o usuário ficaria preso
-  // numa tela sem navegação. Nesse caso mostra o mínimo — Configurações segue
-  // no menu do usuário, no rodapé, para ele conseguir se recuperar.
-  const fallbackNavigation = navigation.filter(
+  // numa tela sem navegação. Nesse caso mostra o mínimo pra ele conseguir
+  // chegar em Configurações e se recuperar.
+  // Configurações mora dentro de "Sistema": achata a árvore para achá-la.
+  const folhas = (items: NavItem[]): NavItem[] =>
+    items.flatMap((item) => (item.children ? folhas(item.children) : [item]));
+  const fallbackNavigation = folhas(navigation).filter(
     (item) =>
       item.permission &&
       (ALWAYS_VISIBLE_MODULE_KEYS as readonly string[]).includes(
@@ -657,24 +692,23 @@ export function AppSidebar() {
   // Menu vazio por falha de carregamento é diferente de menu vazio por falta
   // de permissão: no primeiro caso o usuário perderia até o acesso a
   // Configurações, sem nenhuma pista do que aconteceu.
-  // As soluções que a pessoa marcou no onboarding sobem no "Mais Soluções",
-  // com o selo "Para você". Nada some: é ordem, não filtro.
+  // As soluções que a pessoa marcou no onboarding sobem dentro da própria
+  // pasta, com o selo "Para você". Nada some: é ordem, não filtro.
   const modulosDeInteresse = new Set(
     (currentMember?.interesses ?? [])
       .map((id) => solucaoPorId(id)?.modulo)
       .filter((m): m is NonNullable<typeof m> => Boolean(m)),
   );
+  const deInteresse = (item: NavItem): boolean =>
+    (!!item.permission && modulosDeInteresse.has(item.permission as never)) ||
+    (item.children ?? []).some(deInteresse);
   const comParaVoce = (items: NavItem[]): NavItem[] =>
     items.map((item) => {
-      if (!item.destaque || !item.children) return item;
+      if (!item.children) return item;
       const marcados = item.children
-        .filter(
-          (c) => c.permission && modulosDeInteresse.has(c.permission as never),
-        )
+        .filter(deInteresse)
         .map((c) => ({ ...c, paraVoce: true }));
-      const restantes = item.children.filter(
-        (c) => !(c.permission && modulosDeInteresse.has(c.permission as never)),
-      );
+      const restantes = item.children.filter((c) => !deInteresse(c));
       return { ...item, children: [...marcados, ...restantes] };
     });
 
@@ -735,10 +769,6 @@ export function AppSidebar() {
                             <SidebarMenuButton
                               data-jornada={item.jornada}
                               tooltip={item.name}
-                              className={cn(
-                                item.destaque &&
-                                  "border border-primary/30 bg-gradient-to-r from-primary/15 to-primary/5 font-semibold text-primary hover:from-primary/20 hover:to-primary/10 data-[state=open]:from-primary/20",
-                              )}
                             >
                               {item.icon && (
                                 <item.icon

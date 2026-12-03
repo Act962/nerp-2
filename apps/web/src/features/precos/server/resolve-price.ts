@@ -23,6 +23,7 @@ import {
   decide,
   EMPTY_PRICING,
   type CategoryDiscount,
+  type PriceTier,
   type ProductPricing,
   type ResolvedPrice,
 } from "../discount-rules";
@@ -217,6 +218,34 @@ export async function resolveManyPrices(args: {
     ? await loadCategoryDiscounts(client, args.organizationId, priceListId, now)
     : [];
 
+  // Faixas de todos os produtos numa consulta só (antes era uma por item: 276 produtos = ~19 s na Loja 3D).
+  const tiersByProduct = new Map<
+    string,
+    (PriceTier & { minQuantity: number })[]
+  >();
+  if (priceListId) {
+    const tiers = await client.productPrice.findMany({
+      where: {
+        organizationId: args.organizationId,
+        productId: { in: uniqueIds },
+        priceListId,
+      },
+      orderBy: { minQuantity: "desc" },
+      select: {
+        productId: true,
+        minQuantity: true,
+        pricingMode: true,
+        unitPrice: true,
+        percentDiscount: true,
+      },
+    });
+    for (const { productId, ...tier } of tiers) {
+      const list = tiersByProduct.get(productId) ?? [];
+      list.push(tier);
+      tiersByProduct.set(productId, list);
+    }
+  }
+
   const results: Array<
     ResolvedPrice & { productId: string; quantity: number }
   > = [];
@@ -225,17 +254,20 @@ export async function resolveManyPrices(args: {
     const quantity =
       Number.isFinite(item.quantity) && item.quantity > 0 ? item.quantity : 1;
 
-    const tier = priceListId
-      ? await client.productPrice.findFirst({
-          where: {
-            organizationId: args.organizationId,
-            productId: item.productId,
-            priceListId,
-            minQuantity: { lte: tierQuantity(quantity) },
-          },
-          orderBy: { minQuantity: "desc" },
-          select: { pricingMode: true, unitPrice: true, percentDiscount: true },
-        })
+    // A mesma faixa da consulta antiga: a de maior quantidade mínima que não passa da quantidade pedida.
+    const matched = priceListId
+      ? (tiersByProduct
+          .get(item.productId)
+          ?.find(
+            (candidate) => candidate.minQuantity <= tierQuantity(quantity),
+          ) ?? null)
+      : null;
+    const tier = matched
+      ? {
+          pricingMode: matched.pricingMode,
+          unitPrice: matched.unitPrice,
+          percentDiscount: matched.percentDiscount,
+        }
       : null;
 
     results.push({

@@ -87,6 +87,23 @@ function converterTexto(
   return texto;
 }
 
+/** Nível e apto: o NERP conta a partir de 1. Medida e peso: o NERP guarda em milímetros e gramas. */
+const FATOR_DA_UNIDADE: Partial<Record<Conversao, number>> = {
+  centimetroParaMilimetro: 10,
+  metroParaMilimetro: 1000,
+  quiloParaGrama: 1000,
+};
+
+function converterNumero(
+  numero: number | null,
+  conversao: Conversao | undefined,
+): number | null {
+  if (numero === null || !conversao) return numero;
+  if (conversao === "contaDoZero") return numero + 1;
+  const fator = FATOR_DA_UNIDADE[conversao];
+  return fator ? numero * fator : numero;
+}
+
 function paraBooleano(valor: ValorCru, conversao: Conversao): boolean {
   if (conversao === "vazioEhVerdadeiro") return vazio(valor);
   if (conversao === "preenchidoEhVerdadeiro") return !vazio(valor);
@@ -113,9 +130,9 @@ function converterCampo(
   }
   if (campo.tipo === "numero") {
     const numero = paraNumero(valor);
-    return numero === "invalido"
-      ? { valor: null, erro: `${campo.rotulo}: "${valor}" não é número.` }
-      : { valor: numero, erro: null };
+    if (numero === "invalido")
+      return { valor: null, erro: `${campo.rotulo}: "${valor}" não é número.` };
+    return { valor: converterNumero(numero, conversao), erro: null };
   }
   const data = paraData(valor);
   return data === "invalido"

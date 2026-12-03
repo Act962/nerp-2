@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Conversor de frutas</title>
+<style>
+  body { font: 13px/1.5 system-ui; background: #f1f5f9; color: #0f172a; padding: 12px; }
+  #grade { display: grid; grid-template-columns: repeat(6, 200px); gap: 8px; }
+  figure { margin: 0; background: #fff; border-radius: 8px; padding: 4px; }
+  figcaption { font-size: 12px; text-align: center; }
+  pre { white-space: pre-wrap; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="grade"></div>
+<pre id="log"></pre>
+<script type="module">
+// Converte as frutas separadas do 3D Warehouse (Collada, ver modelos/frutas/separar.py) em GLB enxuto para a Loja 3D:
+// uma malha por material, textura de até 256 px, base no chão e centro em x/z = 0, na medida do modelo. Mostra cada
+// fruta para conferência e grava pelo servidor local (modelos/frutas/servidor.py).
+import * as THREE from "three";
+import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+
+// [arquivo que sai, peça separada pelo separar.py]. Os nomes das peças foram palpites pela textura; o que vale é o
+// nome do arquivo que sai, conferido olhando cada fruta nesta página.
+const NAMES = [["laranja", "cenoura"], ["maca", "tomate"], ["maca-verde", "verde"], ["banana", "banana"],
+  ["cenoura", "laranja"], ["batata", "batata"], ["abacaxi", "abacaxi"], ["manga", "manga"],
+  ["melancia", "melancia"], ["pimentao", "vermelho"]];
+// Cor do verso de face sem material no SketchUp: a fruta foi pintada pelo grupo e a face veio sem a textura.
+const UNPAINTED = ["a4b1ba", "a4b2bb"];
+const log = (text) => { document.querySelector("#log").textContent += `${text}\n`; };
+const loader = new ColladaLoader();
+const exporter = new GLTFExporter();
+const preview = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+preview.setSize(192, 192);
+preview.setClearColor("#e2e8f0");
+
+async function build(name) {
+  const root = (await loader.loadAsync(`modelos/frutas/banca/${name}.dae`)).scene;
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  const pending = [];
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    const materials = Array.isArray(child.material) ? child.material : [child.material];
+    const geometry = (child.geometry.index ? child.geometry.toNonIndexed() : child.geometry.clone());
+    geometry.applyMatrix4(child.matrixWorld);
+    const groups = child.geometry.groups.length
+      ? child.geometry.groups
+      : [{ start: 0, count: geometry.getAttribute("position").count, materialIndex: 0 }];
+    for (const group of groups) {
+      const material = materials[group.materialIndex ?? 0] ?? materials[0];
+      const key = `${material.color.getHexString()}|${material.map?.uuid ?? ""}`;
+      const sliced = new THREE.BufferGeometry();
+      for (const attribute of ["position", "normal", "uv"]) {
+        const source = geometry.getAttribute(attribute);
+        if (!source) continue;
+        const size = source.itemSize;
+        sliced.setAttribute(attribute, new THREE.BufferAttribute(
+          source.array.slice(group.start * size, (group.start + group.count) * size), size));
+      }
+      if (!sliced.getAttribute("uv"))
+        sliced.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(group.count * 2), 2));
+      if (!sliced.getAttribute("normal")) sliced.computeVertexNormals();
+      if (!buckets.has(key)) {
+        if (material.map) pending.push(material.map);
+        buckets.set(key, {
+          material: new THREE.MeshStandardMaterial({
+            color: material.color, map: material.map ?? null, roughness: 0.6, side: THREE.DoubleSide,
+          }),
+          geometries: [],
+        });
+      }
+      buckets.get(key).geometries.push(sliced);
+    }
+  });
+  const started = Date.now();
+  const isReady = (map) => map.image && (map.image.complete ?? true) && (map.image.naturalWidth ?? map.image.width ?? 0) > 0;
+  while (Date.now() - started < 8000 && pending.some((map) => !isReady(map)))
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  const model = new THREE.Group();
+  model.name = "model";
+  let textured = null;
+  for (const { material } of buckets.values()) {
+    if (material.map && !isReady(material.map)) material.map = null;
+    if (material.map && !textured) textured = material;
+  }
+  const unpainted = [];
+  for (const { material, geometries } of buckets.values()) {
+    const mesh = new THREE.Mesh(mergeVertices(mergeGeometries(geometries, false), 1e-5), material);
+    const isUnpainted = !material.map && UNPAINTED.includes(material.color.getHexString());
+    if (isUnpainted && textured) unpainted.push(mesh);
+    model.add(mesh);
+  }
+  const box = new THREE.Box3().setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  const height = box.max.y - box.min.y;
+  model.children.forEach((mesh) => mesh.geometry.translate(-center.x, -box.min.y, -center.z));
+  // Face sem textura: leva a textura da fruta, enrolada em volta dela (só o miolo da foto, longe das bordas).
+  for (const mesh of unpainted) {
+    const position = mesh.geometry.getAttribute("position");
+    const uv = mesh.geometry.getAttribute("uv");
+    for (let index = 0; index < position.count; index++)
+      uv.setXY(index,
+        0.3 + 0.4 * (Math.atan2(position.getZ(index), position.getX(index)) / (Math.PI * 2) + 0.5),
+        0.3 + 0.4 * (position.getY(index) / height));
+    mesh.material = textured;
+  }
+  return { model, size: box.getSize(new THREE.Vector3()) };
+}
+
+function show(name, model, size) {
+  const scene = new THREE.Scene();
+  scene.add(model, new THREE.HemisphereLight("#ffffff", "#94a3b8", 2.4));
+  const reach = Math.max(size.x, size.y, size.z);
+  const camera = new THREE.PerspectiveCamera(35, 1, reach / 50, reach * 20);
+  camera.position.set(reach * 1.3, reach * 1.1, reach * 1.6);
+  camera.lookAt(0, size.y / 2, 0);
+  preview.render(scene, camera);
+  const figure = document.createElement("figure");
+  const image = new Image();
+  image.src = preview.domElement.toDataURL("image/png");
+  const caption = document.createElement("figcaption");
+  caption.textContent = `${name} · ${(size.x * 100).toFixed(0)}×${(size.y * 100).toFixed(0)}×${(size.z * 100).toFixed(0)} cm`;
+  figure.append(image, caption);
+  document.querySelector("#grade").append(figure);
+  scene.remove(model);
+}
+
+for (const [name, source] of NAMES) {
+  try {
+    const { model, size } = await build(source);
+    show(name, model, size);
+    const scene = new THREE.Scene();
+    scene.add(model);
+    const buffer = await exporter.parseAsync(scene, { binary: true, maxTextureSize: 256 });
+    const response = await fetch(`/gravar/${name}.glb`, { method: "PUT", body: buffer });
+    let triangles = 0;
+    model.children.forEach((mesh) => { triangles += mesh.geometry.getAttribute("position").count / 3; });
+    log(`${name}: ${(buffer.byteLength / 1024).toFixed(0)} KB · ${triangles} triângulos · ${response.status}`);
+  } catch (error) { log(`${name}: ERRO ${error.message}`); }
+}
+log("FIM");
+window.__fim = true;
+</script>
+</body>
+</html>

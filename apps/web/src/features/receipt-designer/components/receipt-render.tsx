@@ -2,6 +2,7 @@
 
 import { currencyFormatter } from "@/utils/currency-formatter";
 import { QRCodeSVG } from "qrcode.react";
+import type { ReactNode } from "react";
 import type {
   BlockAlign,
   BlockSize,
@@ -48,14 +49,18 @@ function qrValue(
   return resolveVariables(block.value, vars);
 }
 
+type ItemActionsRenderer = (itemIndex: number) => ReactNode;
+
 function BlockView({
   block,
   data,
   vars,
+  renderItemActions,
 }: {
   block: ReceiptBlock;
   data: ReceiptSaleData;
   vars: Record<string, string>;
+  renderItemActions?: ItemActionsRenderer;
 }) {
   switch (block.kind) {
     case "logo":
@@ -122,10 +127,13 @@ function BlockView({
                   {currencyFormatter(item.total)}
                 </span>
               </div>
-              <div className="text-muted-foreground">
-                {block.showSku && item.sku ? `${item.sku} · ` : ""}
-                {item.quantity} ×{" "}
-                {block.showUnitPrice ? currencyFormatter(item.unitPrice) : ""}
+              <div className="flex items-center gap-2 text-muted-foreground">
+                {renderItemActions?.(i)}
+                <span>
+                  {block.showSku && item.sku ? `${item.sku} · ` : ""}
+                  {item.quantity} ×{" "}
+                  {block.showUnitPrice ? currencyFormatter(item.unitPrice) : ""}
+                </span>
               </div>
             </div>
           ))}
@@ -225,11 +233,14 @@ export function ReceiptRender({
   data,
   paper,
   className,
+  renderItemActions,
 }: {
   blocks: ReceiptBlock[];
   data: ReceiptSaleData;
   paper: ReceiptPaper;
   className?: string;
+  /** Controles por item (ex.: − e + do carrinho da Loja 3D). Ausente no cupom impresso. */
+  renderItemActions?: ItemActionsRenderer;
 }) {
   const vars = buildVariables(data);
   return (
@@ -250,7 +261,12 @@ export function ReceiptRender({
     >
       {blocks.map((block) => (
         <div key={block.id} className="mb-0.5">
-          <BlockView block={block} data={data} vars={vars} />
+          <BlockView
+            block={block}
+            data={data}
+            vars={vars}
+            renderItemActions={renderItemActions}
+          />
         </div>
       ))}
     </div>

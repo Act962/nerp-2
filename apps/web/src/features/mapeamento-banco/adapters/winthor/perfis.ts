@@ -174,4 +174,10 @@ export const PERFIS_DO_WINTHOR: Record<TipoDoNerp, PerfilAutomatico[]> = {
   cliente: [cliente],
   preco: [precoPorTabela, precoPelasVendas],
   promocao: [promocao],
+  // O WMS varia de cliente para cliente (o do próprio Winthor ou um à parte): mapeado à mão.
+  enderecoWms: [],
+  loteWms: [],
+  lotePickingWms: [],
+  pickingWms: [],
+  medidaProdutoWms: [],
 };

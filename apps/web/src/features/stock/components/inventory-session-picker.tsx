@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { useCan } from "@/features/members/hooks/use-can";
 import { ClipboardList, Plus } from "lucide-react";
 import { useState } from "react";
 import {
@@ -27,6 +28,8 @@ export function InventorySessionPicker({
 }) {
   const { data, isPending } = useInventoryCounts("OPEN");
   const create = useCreateInventoryCount();
+  const { can } = useCan();
+  const canOpen = can("estoque-ajustar");
   const [name, setName] = useState("");
   const [blind, setBlind] = useState(true);
 
@@ -49,50 +52,52 @@ export function InventorySessionPicker({
   return (
     <Card>
       <CardContent className="flex flex-col gap-4 pt-6">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="inventory-name">Nova contagem</Label>
-          <div className="flex gap-2">
-            <Input
-              id="inventory-name"
-              value={name}
-              placeholder="Ex.: Mercearia — corredor 3"
-              onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  abrir();
-                }
-              }}
-              className="h-12"
-            />
-            <Button
-              type="button"
-              className="h-12"
-              onClick={abrir}
-              disabled={!name.trim() || create.isPending}
+        {canOpen && (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="inventory-name">Nova contagem</Label>
+            <div className="flex gap-2">
+              <Input
+                id="inventory-name"
+                value={name}
+                placeholder="Ex.: Mercearia — corredor 3"
+                onChange={(event) => setName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    abrir();
+                  }
+                }}
+                className="h-12"
+              />
+              <Button
+                type="button"
+                className="h-12"
+                onClick={abrir}
+                disabled={!name.trim() || create.isPending}
+              >
+                {create.isPending ? <Spinner /> : <Plus className="size-4" />}
+              </Button>
+            </div>
+            <label
+              htmlFor="inventory-blind"
+              className="flex items-center justify-between gap-4 rounded-md border p-3"
             >
-              {create.isPending ? <Spinner /> : <Plus className="size-4" />}
-            </Button>
-          </div>
-          <label
-            htmlFor="inventory-blind"
-            className="flex items-center justify-between gap-4 rounded-md border p-3"
-          >
-            <span className="flex flex-col">
-              <span className="text-sm font-medium">Contagem cega</span>
-              {/* O motivo de existir: vendo o saldo, a tendência é confirmar o
+              <span className="flex flex-col">
+                <span className="text-sm font-medium">Contagem cega</span>
+                {/* O motivo de existir: vendo o saldo, a tendência é confirmar o
                   número da tela em vez de contar a prateleira. */}
-              <span className="text-xs text-muted-foreground">
-                Esconde o saldo do sistema enquanto conta. Recomendado.
+                <span className="text-xs text-muted-foreground">
+                  Esconde o saldo do sistema enquanto conta. Recomendado.
+                </span>
               </span>
-            </span>
-            <Switch
-              id="inventory-blind"
-              checked={blind}
-              onCheckedChange={setBlind}
-            />
-          </label>
-        </div>
+              <Switch
+                id="inventory-blind"
+                checked={blind}
+                onCheckedChange={setBlind}
+              />
+            </label>
+          </div>
+        )}
 
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-muted-foreground">

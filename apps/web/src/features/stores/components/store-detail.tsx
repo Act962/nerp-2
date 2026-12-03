@@ -6,7 +6,14 @@ import { Spinner } from "@/components/ui/spinner";
 import { LinkPhotosToMapPanel } from "@/features/pdv-photos/components/link-photos-to-map-panel";
 import { PdvPhotoSection } from "@/features/pdv-photos/components/pdv-photo-section";
 import { StoreQrDialog } from "@/features/shopper/components/store-qr-dialog";
-import { ArrowLeft, ClipboardList, MapIcon, QrCode } from "lucide-react";
+import {
+  ArrowLeft,
+  Box,
+  ClipboardList,
+  MapIcon,
+  QrCode,
+  WandSparkles,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useStore } from "../hooks/use-stores";
@@ -45,7 +52,13 @@ export function StoreDetail({ storeId }: StoreDetailProps) {
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link href={`/loja-3d/${storeId}/montar`}>
+              <WandSparkles className="size-4" />
+              Montar loja
+            </Link>
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -58,6 +71,12 @@ export function StoreDetail({ storeId }: StoreDetailProps) {
             <Link href={`/lojas/${storeId}/reposicao`}>
               <ClipboardList className="size-4" />
               Reposição
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href={`/loja-3d/${storeId}`}>
+              <Box className="size-4" />
+              Loja 3D
             </Link>
           </Button>
           <Button asChild variant="outline">

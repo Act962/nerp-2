@@ -5,6 +5,7 @@ import { listStock } from "@/app/router/stock/list";
 import { registerAdjustment } from "@/app/router/stock/register-adjustment";
 import { registerEntry } from "@/app/router/stock/register-entry";
 import { registerOutput } from "@/app/router/stock/register-output";
+import { MIN_REASON_LENGTH } from "@/features/stock/server/register-movement";
 import { MovementType } from "@/generated/prisma/enums";
 import {
   contextoDoAgente,
@@ -84,13 +85,18 @@ const registrarEntradaDeEstoque = ferramenta({
   nome: "registrar_entrada_de_estoque",
   titulo: "Registrar entrada de estoque",
   descricao:
-    "Soma uma quantidade ao estoque de um produto (entrada manual, compra ou devolução). Mostre o produto, a quantidade e o saldo resultante e espere a confirmação. Não é idempotente: chamar duas vezes soma duas vezes.",
+    "Soma uma quantidade ao estoque de um produto (entrada manual, compra ou devolução). Mostre o produto, a quantidade, o motivo e o saldo resultante e espere a confirmação. Não é idempotente: chamar duas vezes soma duas vezes.",
   tipo: "escrita",
   entrada: {
     produtoId: idDoProduto,
     quantidade: z.number().positive(),
     tipo: z.enum(["entrada", "compra", "devolucao"]).default("entrada"),
-    observacao: z.string().optional(),
+    motivo: z
+      .string()
+      .trim()
+      .min(MIN_REASON_LENGTH)
+      .max(500)
+      .describe("Por que o estoque mudou. Obrigatório: fica na auditoria."),
   },
   executar: async (entrada, agente) => {
     const { movimentId } = await call(
@@ -99,7 +105,7 @@ const registrarEntradaDeEstoque = ferramenta({
         productId: entrada.produtoId,
         quantity: entrada.quantidade,
         type: ENTRADA[entrada.tipo],
-        description: entrada.observacao,
+        description: entrada.motivo,
       },
       { context: contextoDoAgente(agente) },
     );
@@ -117,7 +123,12 @@ const registrarSaidaDeEstoque = ferramenta({
     produtoId: idDoProduto,
     quantidade: z.number().positive(),
     tipo: z.enum(["saida", "perda"]).default("saida"),
-    observacao: z.string().optional(),
+    motivo: z
+      .string()
+      .trim()
+      .min(MIN_REASON_LENGTH)
+      .max(500)
+      .describe("Por que o estoque mudou. Obrigatório: fica na auditoria."),
   },
   executar: async (entrada, agente) => {
     const { movimentId } = await call(
@@ -126,7 +137,7 @@ const registrarSaidaDeEstoque = ferramenta({
         productId: entrada.produtoId,
         quantity: entrada.quantidade,
         type: SAIDA[entrada.tipo],
-        description: entrada.observacao,
+        description: entrada.motivo,
       },
       { context: contextoDoAgente(agente) },
     );
@@ -143,7 +154,12 @@ const ajustarEstoquePorContagem = ferramenta({
   entrada: {
     produtoId: idDoProduto,
     quantidadeContada: z.number().min(0),
-    observacao: z.string().optional(),
+    motivo: z
+      .string()
+      .trim()
+      .min(MIN_REASON_LENGTH)
+      .max(500)
+      .describe("Por que o estoque mudou. Obrigatório: fica na auditoria."),
   },
   executar: async (entrada, agente) => {
     const ajuste = await call(
@@ -151,7 +167,7 @@ const ajustarEstoquePorContagem = ferramenta({
       {
         productId: entrada.produtoId,
         countedQuantity: entrada.quantidadeContada,
-        description: entrada.observacao,
+        description: entrada.motivo,
       },
       { context: contextoDoAgente(agente) },
     );
@@ -170,6 +186,7 @@ export const MODULO_ESTOQUE: ModuloDoMcp = {
   instrucoes: `Módulo "Estoque": saldo e movimentações dos produtos.
 - Ache o produto com listar_produtos ou achar_produto_por_codigo; histórico em movimentos_de_estoque.
 - Contagem de inventário: ajustar_estoque_por_contagem (diga quanto foi contado, não a diferença).
+- Toda movimentação exige motivo (mínimo 3 letras); pergunte se a pessoa não disse.
 - registrar_entrada_de_estoque e registrar_saida_de_estoque somam/tiram: chamar duas vezes repete o movimento. Mostre produto, quantidade e saldo final e espere a confirmação.
 - Venda baixa o estoque sozinha pelo PDV; não registre saída para venda.`,
   ferramentas: [

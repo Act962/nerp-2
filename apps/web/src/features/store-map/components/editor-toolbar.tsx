@@ -5,6 +5,7 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import {
   Ban,
+  Warehouse,
   Boxes,
   BrickWall,
   DoorClosed,
@@ -50,6 +51,7 @@ const TYPE_ICONS: Record<MapObjectType, LucideIcon> = {
   RESTRICTED_AREA: Ban,
   PIN: MapPin,
   TEXT: RectangleHorizontal,
+  PALLET_RACK: Warehouse,
 };
 
 const SAVE_LABEL: Record<SaveState, string> = {

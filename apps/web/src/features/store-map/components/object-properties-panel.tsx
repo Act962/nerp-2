@@ -92,6 +92,7 @@ const TYPE_LABELS: Record<MapObjectType, string> = {
   RESTRICTED_AREA: "Área restrita",
   PIN: "Pin",
   TEXT: "Texto",
+  PALLET_RACK: "Porta-palete",
 };
 
 // Porta-palete no padrão do editor de planograma (mesmas medidas/cores em mm):

@@ -1,8 +1,12 @@
 import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
+import {
+  MIN_REASON_LENGTH,
+  registerMovement,
+} from "@/features/stock/server/register-movement";
 import { MovementType } from "@/generated/prisma/enums";
-import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Ajuste por CONTAGEM: o operador informa quanto CONTOU, não quanto sobrou ou
@@ -24,7 +28,11 @@ export const registerAdjustment = base
       productId: z.string(),
       /** Quantidade CONTADA na prateleira. */
       countedQuantity: z.number().min(0),
-      description: z.string().optional(),
+      description: z
+        .string()
+        .trim()
+        .min(MIN_REASON_LENGTH, "Informe o motivo do ajuste")
+        .max(500),
     }),
   )
   .output(
@@ -35,57 +43,20 @@ export const registerAdjustment = base
       difference: z.number(),
     }),
   )
-  .handler(async ({ context, input, errors }) => {
-    const product = await prisma.product.findFirst({
-      where: { id: input.productId, organizationId: context.org.id },
-      select: { id: true, currentStock: true },
+  .handler(async ({ context, input }) => {
+    await requireMemberPermission(context, ["estoque-ajustar"]);
+    const { movementId, previousStock, newStock } = await registerMovement({
+      organizationId: context.org.id,
+      userId: context.user.id,
+      productId: input.productId,
+      type: MovementType.AJUSTE,
+      notes: `${input.description} (contado ${input.countedQuantity})`,
+      nextStock: () => input.countedQuantity,
     });
-    if (!product) {
-      throw errors.NOT_FOUND({ message: "Produto não encontrado" });
-    }
-
-    const previousStock = product.currentStock.toNumber();
-    const difference = input.countedQuantity - previousStock;
-
-    // Contagem bateu com o sistema: nada moveu, e gravar movimento de zero só
-    // sujaria o histórico. Devolvemos o resultado assim mesmo para a tela poder
-    // dizer "conferido".
-    if (difference === 0) {
-      return {
-        movimentId: null,
-        previousStock,
-        newStock: previousStock,
-        difference: 0,
-      };
-    }
-
-    const moviment = await prisma.$transaction(async (tx) => {
-      const created = await tx.stockMovement.create({
-        data: {
-          type: MovementType.AJUSTE,
-          quantity: Math.abs(difference),
-          productId: product.id,
-          notes:
-            input.description ??
-            `Inventário: contado ${input.countedQuantity}, sistema ${previousStock}`,
-          organizationId: context.org.id,
-          createdById: context.user.id,
-          previousStock,
-          newStock: input.countedQuantity,
-        },
-        select: { id: true },
-      });
-      await tx.product.update({
-        where: { id: product.id },
-        data: { currentStock: input.countedQuantity },
-      });
-      return created;
-    });
-
     return {
-      movimentId: moviment.id,
+      movimentId: movementId,
       previousStock,
-      newStock: input.countedQuantity,
-      difference,
+      newStock,
+      difference: newStock - previousStock,
     };
   });

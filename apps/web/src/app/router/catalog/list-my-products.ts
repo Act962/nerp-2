@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { resolveManyPrices } from "@/features/precos/server/resolve-price";
 import prisma from "@/lib/db";
 import z from "zod";
 
@@ -58,6 +59,19 @@ export const listProductsOfCart = base
         },
       });
 
+      // O mesmo preço que o checkout cobra (tabela padrão, desconto promocional dentro da vigência), e não o de cadastro.
+      const resolved = await resolveManyPrices({
+        organizationId: organization.id,
+        priceListId: null,
+        items: products.map((product) => ({
+          productId: product.id,
+          quantity: 1,
+        })),
+      });
+      const priceById = new Map(
+        resolved.map((price) => [price.productId, price.unitPrice]),
+      );
+
       const productList = products.map((product) => ({
         id: product.id,
         organizationId: product.organizationId,
@@ -71,7 +85,7 @@ export const listProductsOfCart = base
         weight: Number(product.weight),
         thumbnail: product.thumbnail,
         currentStock: Number(product.currentStock),
-        salePrice: Number(product.salePrice),
+        salePrice: priceById.get(product.id) ?? Number(product.salePrice),
         disponivel:
           product.isActive &&
           (!product.trackStock || Number(product.currentStock) >= 1),

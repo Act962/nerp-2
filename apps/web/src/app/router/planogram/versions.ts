@@ -39,7 +39,11 @@ export const createPlanogramVersion = base
   .input(z.object({ planogramId: z.string(), label: z.string().optional() }))
   .handler(async ({ input, context, errors }) => {
     const planogram = await prisma.planogram.findFirst({
-      where: { id: input.planogramId, organizationId: context.org.id },
+      where: {
+        id: input.planogramId,
+        organizationId: context.org.id,
+        purpose: "LOJA",
+      },
       select: { id: true, currentVersion: true },
     });
     if (!planogram) {

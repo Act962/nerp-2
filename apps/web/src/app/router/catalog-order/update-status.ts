@@ -5,6 +5,7 @@ import { PaymentMethod, SaleStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import { applySaleStockOut } from "@/features/sales/server/stock-out";
 import { distribuirValorCombinado } from "@/features/orbita-orders/lib/valor-combinado";
+import { gerarSeparacaoDoPedidoSemFalhar } from "@/features/wms/server/pedidos-da-loja";
 import { z } from "zod";
 
 const ORBITA_METHOD_TO_PAYMENT_METHOD = {
@@ -201,6 +202,9 @@ export const updateCatalogOrderStatus = base
 
       return true;
     });
+
+    // Depois do commit: a fila da loja é efeito colateral, não pode invalidar a confirmação.
+    if (confirmed) await gerarSeparacaoDoPedidoSemFalhar(sale.id);
 
     return {
       ok: true as const,

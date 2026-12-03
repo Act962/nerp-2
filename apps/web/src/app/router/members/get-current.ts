@@ -26,7 +26,7 @@ export const getCurrentMember = base
         hiddenModules: z.array(z.string()),
         dashboardModules: z.array(z.string()),
         orgDisabledModules: z.array(z.string()),
-        /** Soluções marcadas no onboarding — sobem no menu "Mais Soluções". */
+        /** Soluções marcadas no onboarding — sobem para o topo da pasta no menu. */
         interesses: z.array(z.string()),
         /** Organização de teste (dono sem conta de verdade). */
         sandbox: z.boolean(),

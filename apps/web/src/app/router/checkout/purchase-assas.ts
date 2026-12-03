@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
 import {
   quantidadeComUnidade,
   quantidadeValida,
@@ -58,8 +59,6 @@ export const purchaseAssas = base
         )
         .min(1),
       domain: z.string().min(1),
-      email: z.email(),
-      customerId: z.string().min(1),
     }),
   )
   .output(
@@ -67,7 +66,7 @@ export const purchaseAssas = base
       url: z.string().min(1),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const url = process.env.ASSAS_API_URL || "https://api-sandbox.asaas.com/v3";
 
     const organization = await prisma.organization.findUnique({
@@ -82,20 +81,11 @@ export const purchaseAssas = base
       });
     }
 
-    const customer = await prisma.catalogUser.findUnique({
-      where: {
-        id: input.customerId,
-      },
-      include: {
-        customer: true,
-      },
-    });
-
-    if (!customer) {
-      throw errors.NOT_FOUND({
-        message: "Cliente não encontrado!",
-      });
-    }
+    // O comprador é o da sessão, nunca o id enviado.
+    const customer = await requireCatalogCustomer(
+      context.headers,
+      organization.id,
+    );
 
     const productIds = input.products.map((p) => p.id);
     const products = await prisma.product.findMany({
@@ -195,7 +185,6 @@ export const purchaseAssas = base
     } as AssasOptions;
 
     const ACCESS_TOKEN = `$${process.env.ASSAS_ACCESS_TOKEN as string}` || "";
-    console.log("Access Token:", ACCESS_TOKEN);
 
     const response = await fetch(`${url}/checkouts`, {
       method: "POST",
