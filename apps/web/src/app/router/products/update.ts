@@ -45,7 +45,10 @@ export const updateProduct = base
         discountStartsAt: z.string().nullable().optional(),
         discountEndsAt: z.string().nullable().optional(),
 
-        minStock: z.number().default(0),
+        // Sem `.default()` nos campos abaixo: numa atualização parcial (S2S
+        // `products:rw`), campo que não veio fica como está — o default
+        // reativava produto, tirava o destaque e zerava o estoque mínimo.
+        minStock: z.number().optional(),
         maxStock: z.number().optional(),
         location: z.string().optional(),
 
@@ -62,10 +65,10 @@ export const updateProduct = base
         height: z.number().optional(),
 
         // Controle
-        isActive: z.boolean().default(true),
-        isFeatured: z.boolean().default(false),
-        trackStock: z.boolean().default(true),
-        allowNegative: z.boolean().default(false),
+        isActive: z.boolean().optional(),
+        isFeatured: z.boolean().optional(),
+        trackStock: z.boolean().optional(),
+        allowNegative: z.boolean().optional(),
 
         // KDS — tempo médio de preparo (min)
         prepTimeMinutes: z.number().int().positive().nullable().optional(),
@@ -131,6 +134,27 @@ export const updateProduct = base
       });
     }
 
+    // Categoria e fornecedor vêm da entrada: sem conferir a org, o produto
+    // ficaria ligado ao cadastro de outra empresa (e mostraria o nome dele).
+    if (input.categoryId) {
+      const category = await prisma.category.findFirst({
+        where: { id: input.categoryId, organizationId: context.org.id },
+        select: { id: true },
+      });
+      if (!category) {
+        throw errors.NOT_FOUND({ message: "Categoria não encontrada" });
+      }
+    }
+    if (input.supplierId) {
+      const supplier = await prisma.supplier.findFirst({
+        where: { id: input.supplierId, organizationId: context.org.id },
+        select: { id: true },
+      });
+      if (!supplier) {
+        throw errors.NOT_FOUND({ message: "Indústria não encontrada" });
+      }
+    }
+
     // Criar o produto
     const product = await prisma.product.update({
       where: {
@@ -152,7 +176,10 @@ export const updateProduct = base
         minStock: input.minStock,
         maxStock: input.maxStock,
         ...(input.images !== undefined && { images: input.images }),
-        thumbnail: input.thumbnail || input.images?.[0] || "",
+        // Só recalcula a foto principal quando a foto ou a galeria vieram.
+        ...((input.thumbnail !== undefined || input.images !== undefined) && {
+          thumbnail: input.thumbnail || input.images?.[0] || "",
+        }),
         weight: input.weight,
         length: input.length,
         width: input.width,

@@ -16,7 +16,7 @@ export const registerOutput = base
   .input(
     z.object({
       type: z.custom<MovementType>().default(MovementType.SAIDA),
-      quantity: z.number().min(1),
+      quantity: z.number().positive(),
       productId: z.string(),
       description: z.string().optional(),
     }),
