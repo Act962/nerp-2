@@ -95,6 +95,7 @@ export const FIXTURE_KIND_LABELS: Record<FixtureKind, string> = {
   GELADEIRA: "Geladeira",
   EXPOSITOR: "Expositor",
   CLIP_STRIP: "Clip strip",
+  PORTA_PALETE: "Porta-palete",
 };
 
 const SHELF_THICKNESS_MM = 25;

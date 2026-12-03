@@ -48,9 +48,7 @@ const schemaForm = z.object({
 
 interface Customer {
   name: string;
-  createdAt: Date;
   email: string | null;
-  notes: string | null;
   address: string | null;
   phone: string | null;
   city: string | null;
@@ -94,7 +92,6 @@ export function FormCustomer({
   const onSubmit = (data: z.infer<typeof schemaForm>) => {
     updateCustomerMutation.mutate({
       subdomain,
-      email: customer.email ?? "",
       name: data.name,
       phone: data.phone,
       document: data.document,

@@ -9,7 +9,8 @@ export type FixtureKind =
   | "CHECKOUT"
   | "GELADEIRA"
   | "EXPOSITOR"
-  | "CLIP_STRIP";
+  | "CLIP_STRIP"
+  | "PORTA_PALETE";
 
 export type ShelfKind = "PRATELEIRA" | "GANCHEIRA" | "CESTO" | "CAIXARIA";
 

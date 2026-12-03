@@ -5,6 +5,7 @@ import {
   CONVERSOES,
   CONVERSOES_POR_TIPO,
   TIPOS_DO_NERP,
+  TIPOS_DO_WMS,
   type TipoDoNerp,
   compatibilidade,
 } from "./alvos";
@@ -143,7 +144,12 @@ const tiposSchema = z.object(
   Object.fromEntries(
     TIPOS_DO_NERP.map((tipo) => [
       tipo,
-      configDoTipoSchema.default({ modo: "auto" }),
+      // O WMS só liga quando alguém mapeia: sem isso, toda conexão ganharia três tipos "indisponíveis".
+      configDoTipoSchema.default({
+        modo: (TIPOS_DO_WMS as readonly string[]).includes(tipo)
+          ? "desligado"
+          : "auto",
+      }),
     ]),
   ) as Record<TipoDoNerp, z.ZodDefault<typeof configDoTipoSchema>>,
 );
@@ -157,6 +163,11 @@ export const mapeamentoSchema = z.object({
     cliente: { modo: "auto" },
     preco: { modo: "auto" },
     promocao: { modo: "auto" },
+    enderecoWms: { modo: "desligado" },
+    loteWms: { modo: "desligado" },
+    lotePickingWms: { modo: "desligado" },
+    pickingWms: { modo: "desligado" },
+    medidaProdutoWms: { modo: "desligado" },
   }),
 });
 export type Mapeamento = z.infer<typeof mapeamentoSchema>;

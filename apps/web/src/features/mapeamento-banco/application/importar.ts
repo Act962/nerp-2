@@ -1,4 +1,4 @@
-import { ALVOS } from "../domain/alvos";
+import { ALVOS, type TipoDoNerp } from "../domain/alvos";
 import {
   type ValorConvertido,
   type ValorCru,
@@ -44,7 +44,7 @@ interface Pagina {
 
 async function resolverParaImportar(
   deps: Dependencias,
-  tipo: TipoImportavel,
+  tipo: TipoDoNerp,
 ): Promise<ResolucaoDoTipo> {
   const config = (await deps.repositorio.carregar()).tipos[tipo];
   const resolucao = await resolverTipo(deps, tipo, config);
@@ -62,7 +62,7 @@ async function resolverParaImportar(
 
 async function lerPagina(
   deps: Dependencias,
-  tipo: TipoImportavel,
+  tipo: TipoDoNerp,
   resolucao: ResolucaoDoTipo,
   depoisDe: ValorCru[] | null,
   limite: number,
@@ -122,7 +122,7 @@ async function lerPagina(
 
 async function lerTudo(
   deps: Dependencias,
-  tipo: TipoImportavel,
+  tipo: TipoDoNerp,
   resolucao: ResolucaoDoTipo,
 ): Promise<Pagina & { completo: boolean }> {
   const total: Pagina = {
@@ -347,4 +347,67 @@ export async function importarLote(
     falhas: gravacao.falhas.slice(0, 20),
     proximo: pagina.proximo,
   };
+}
+
+/**
+ * Todas as linhas de um tipo pelo mapeamento salvo, já convertidas. É a leitura do espelho do WMS
+ * (`features/wms`): o ERP é só lido, e quem decide o que gravar é o domínio do WMS.
+ */
+export async function lerTipoInteiro(deps: Dependencias, tipo: TipoDoNerp) {
+  const resolucao = await resolverParaImportar(deps, tipo);
+  const lido = await lerTudo(deps, tipo, resolucao);
+  return { ...lido, origem: origemLegivel(resolucao) };
+}
+
+const CODIGOS_POR_LEITURA = 100;
+
+/**
+ * Produtos do cadastro do ERP por código (o espelho do WMS só traz os que o galpão usa). Cria os que
+ * faltam no NERP pelo mesmo plano da importação de produtos, sem sobrescrever o que já existe.
+ */
+export async function trazerProdutosPorCodigo(
+  deps: Dependencias,
+  codigos: string[],
+): Promise<{ criados: number; falhas: { codigo: string; motivo: string }[] }> {
+  if (codigos.length === 0) return { criados: 0, falhas: [] };
+  const resolucao = await resolverParaImportar(deps, "produto");
+  const origem = resolucao.origem;
+  const estruturas = resolucao.estruturas;
+  const colunaDoCodigo = origem?.colunas.codigo;
+  if (!origem || !estruturas || !colunaDoCodigo)
+    throw new LeituraRecusada("O mapeamento de Produto não tem o código.");
+  const alvo = ALVOS.produto;
+  const linhas: Valores[] = [];
+  for (let inicio = 0; inicio < codigos.length; inicio += CODIGOS_POR_LEITURA) {
+    const lote = codigos.slice(inicio, inicio + CODIGOS_POR_LEITURA);
+    const numericos = lote.every((codigo) => /^\d+$/.test(codigo));
+    const cruas = await deps.banco.lerMapeado({
+      alvo,
+      origem: {
+        ...origem,
+        filtros: [
+          ...origem.filtros,
+          {
+            coluna: colunaDoCodigo,
+            operador: "em",
+            valores: numericos ? lote.map(Number) : lote,
+          },
+        ],
+      },
+      base: estruturas.base,
+      juncao: estruturas.juncao,
+      limite: CODIGOS_POR_LEITURA,
+      codigo: null,
+      diasNoMaximo: null,
+    });
+    for (const crua of cruas) {
+      const { valores, erros } = converterLinha(alvo, crua, origem.conversoes);
+      if (erros.length === 0) linhas.push(valores);
+    }
+  }
+  const acoes = planejarProdutos(linhas, await deps.destino.produtosLocais(), {
+    criarFaltantes: true,
+  });
+  const gravacao = await deps.destino.aplicarProdutos(acoes);
+  return { criados: gravacao.gravados, falhas: gravacao.falhas.slice(0, 20) };
 }

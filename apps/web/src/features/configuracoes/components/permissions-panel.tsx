@@ -32,7 +32,9 @@ import {
 import {
   ASSIGNABLE_PERMISSIONS,
   getGroupedAssignablePermissions,
+  hasFullAccess,
   roleLabel,
+  STOCK_ACTION_KEYS,
 } from "@/lib/permissions";
 import { ChevronDown, ShieldCheck, Users } from "lucide-react";
 
@@ -61,6 +63,14 @@ export function PermissionsPanel() {
     updatePerms.mutate({ memberId, permissions: next });
   };
 
+  // Antes a página Estoque bastava para mexer no saldo: avisa quem perdeu isso e ainda não foi liberado.
+  const withoutStockAction = members.filter(
+    (member) =>
+      !hasFullAccess(member.role) &&
+      member.permissions.includes("estoque") &&
+      !STOCK_ACTION_KEYS.some((key) => member.permissions.includes(key)),
+  );
+
   return (
     <Card>
       <CardHeader>
@@ -70,6 +80,17 @@ export function PermissionsPanel() {
         </CardTitle>
       </CardHeader>
       <CardContent>
+        {withoutStockAction.length > 0 && (
+          <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">
+            A página Estoque agora só mostra. Para movimentar, contar ou ajustar
+            saldo é preciso liberar a ação, no grupo Estoque. Ainda sem nenhuma
+            delas:{" "}
+            <strong>
+              {withoutStockAction.map((member) => member.name).join(", ")}
+            </strong>
+            .
+          </div>
+        )}
         {isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -211,7 +232,10 @@ export function PermissionsPanel() {
                                             )
                                           }
                                         />
-                                        <span className="truncate">
+                                        <span
+                                          className="truncate"
+                                          title={page.label}
+                                        >
                                           {page.label}
                                         </span>
                                       </label>

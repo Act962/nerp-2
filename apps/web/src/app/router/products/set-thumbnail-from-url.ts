@@ -3,6 +3,7 @@ import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { uploadImageFromUrl } from "@/features/products/server/upload-image-from-url";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Baixa a imagem de uma URL (varredura da web) e grava como thumbnail do
@@ -19,6 +20,16 @@ export const setProductThumbnailFromUrl = base
   .input(z.object({ productId: z.string(), url: z.string().url() }))
   .output(z.object({ id: z.string(), thumbnail: z.string() }))
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      [
+        "produtos",
+        "produto-trocar-foto",
+        "planograma",
+        "catalogo-promocional-editar",
+      ],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.productId, organizationId: context.org.id },
       select: { id: true, images: true },

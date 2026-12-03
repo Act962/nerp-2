@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
 import {
   quantidadeComUnidade,
   quantidadeValida,
@@ -30,8 +31,6 @@ export const purchase = base
         )
         .min(1),
       domain: z.string().min(1),
-      email: z.email(),
-      customerId: z.string().min(1),
     }),
   )
   .output(
@@ -39,7 +38,7 @@ export const purchase = base
       url: z.string().min(1),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const organization = await prisma.organization.findUnique({
       where: {
         subdomain: input.domain,
@@ -81,14 +80,14 @@ export const purchase = base
       }
     }
 
-    // Resolve preço server-side via tabela do CatalogUser (guest cai na default).
-    const catalogUser = await prisma.catalogUser.findFirst({
-      where: { id: input.customerId, organizationId: organization.id },
-      select: { priceListId: true },
-    });
+    // O comprador é o da sessão, nunca o id enviado; o preço vem da tabela dele.
+    const catalogUser = await requireCatalogCustomer(
+      context.headers,
+      organization.id,
+    );
     const resolved = await resolveManyPrices({
       organizationId: organization.id,
-      priceListId: catalogUser?.priceListId ?? null,
+      priceListId: catalogUser.priceListId ?? null,
       items: input.products.map((p) => ({
         productId: p.id,
         quantity: p.quantity,
@@ -153,7 +152,7 @@ export const purchase = base
     console.log(url);
 
     const checkout = await stripe.checkout.sessions.create({
-      customer_email: input.email,
+      customer_email: catalogUser.email,
       success_url: `${url}/checkout?success=true`,
       cancel_url: `${url}/checkout?cancel=true`,
       mode: "payment",
@@ -162,7 +161,7 @@ export const purchase = base
         enabled: true,
       },
       metadata: {
-        customerId: input.customerId,
+        customerId: catalogUser.id,
         organizationId: organization.id,
       } as CheckoutMetadata,
     });

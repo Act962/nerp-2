@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { BarcodeScanner } from "@/features/shopper/components/barcode-scanner";
+import { useCan } from "@/features/members/hooks/use-can";
 import { useBarcodeScan } from "@/hooks/use-barcode-scan";
 import { cn } from "@/lib/utils";
 import { Camera, CheckCircle2, ClipboardList, Search, X } from "lucide-react";
@@ -16,7 +17,6 @@ import {
   type CollectorOperation,
   type CollectorProduct,
   findProductByCode,
-  useRegisterAdjustment,
   useRegisterEntry,
   useRegisterOutput,
 } from "../hooks/use-collector";
@@ -37,10 +37,26 @@ interface HistoryItem {
   quantity: number;
   previousStock: number;
   newStock: number;
+  /** Contagem cega: o saldo não aparece nem no histórico da tela. */
+  isBlind: boolean;
 }
 
+const OPERATION_PERMISSIONS: Record<CollectorOperation, string[]> = {
+  ENTRADA: ["estoque-movimentar"],
+  SAIDA: ["estoque-movimentar"],
+  INVENTARIO: ["estoque-contar", "estoque-ajustar"],
+};
+
 export function Coletor() {
-  const [operation, setOperation] = useState<CollectorOperation>("ENTRADA");
+  const { can, isLoading: isLoadingPermissions } = useCan();
+  const allowed = OPERATIONS.filter((option) =>
+    can(...OPERATION_PERMISSIONS[option]),
+  );
+  const [chosen, setOperation] = useState<CollectorOperation>("ENTRADA");
+  const operation = allowed.includes(chosen)
+    ? chosen
+    : (allowed[0] ?? "INVENTARIO");
+  const [reason, setReason] = useState("");
   const [code, setCode] = useState("");
   const [product, setProduct] = useState<CollectorProduct | null>(null);
   const [quantity, setQuantity] = useState("");
@@ -59,13 +75,8 @@ export function Coletor() {
 
   const entry = useRegisterEntry();
   const output = useRegisterOutput();
-  const adjustment = useRegisterAdjustment();
   const countItem = useCountInventoryItem();
-  const saving =
-    entry.isPending ||
-    output.isPending ||
-    adjustment.isPending ||
-    countItem.isPending;
+  const saving = entry.isPending || output.isPending || countItem.isPending;
 
   const lookup = useCallback(async (raw: string) => {
     const trimmed = raw.trim();
@@ -105,8 +116,14 @@ export function Coletor() {
   const preview = product
     ? previewStock(operation, product.currentStock, parsedQuantity)
     : null;
+  const needsReason = operation !== "INVENTARIO";
+  const hasReason = reason.trim().length >= 3;
   const canConfirm =
-    Boolean(product) && quantity.trim() !== "" && !preview?.error && !saving;
+    Boolean(product) &&
+    quantity.trim() !== "" &&
+    !preview?.error &&
+    (!needsReason || hasReason) &&
+    !saving;
 
   const reset = () => {
     setProduct(null);
@@ -131,6 +148,7 @@ export function Coletor() {
         quantity: parsedQuantity,
         previousStock,
         newStock,
+        isBlind: false,
       });
       toast.success(`${OPERATION_LABEL[operation]} registrada`);
       reset();
@@ -138,14 +156,24 @@ export function Coletor() {
 
     if (operation === "ENTRADA") {
       entry.mutate(
-        { productId: product.id, quantity: parsedQuantity, type: "ENTRADA" },
+        {
+          productId: product.id,
+          quantity: parsedQuantity,
+          type: "ENTRADA",
+          description: reason.trim(),
+        },
         { onSuccess: () => done(product.currentStock, preview.newStock) },
       );
       return;
     }
     if (operation === "SAIDA") {
       output.mutate(
-        { productId: product.id, quantity: parsedQuantity, type: "SAIDA" },
+        {
+          productId: product.id,
+          quantity: parsedQuantity,
+          type: "SAIDA",
+          description: reason.trim(),
+        },
         { onSuccess: () => done(product.currentStock, preview.newStock) },
       );
       return;
@@ -167,33 +195,31 @@ export function Coletor() {
               quantity: parsedQuantity,
               previousStock: product.currentStock,
               newStock: parsedQuantity,
+              isBlind: blindCount,
             });
             toast.success("Contagem registrada");
             reset();
           },
         },
       );
-      return;
     }
-
-    adjustment.mutate(
-      { productId: product.id, countedQuantity: parsedQuantity },
-      {
-        onSuccess: (result) => {
-          if (result.difference === 0) {
-            toast.success("Contagem conferida — o saldo já estava certo");
-          }
-          done(result.previousStock, result.newStock);
-        },
-      },
-    );
   };
+
+  if (isLoadingPermissions) return <Spinner />;
+  if (allowed.length === 0) {
+    return (
+      <p className="mx-auto max-w-xl rounded-lg border p-4 text-sm text-muted-foreground">
+        Você não tem permissão para movimentar nem contar estoque. Peça a um
+        administrador para liberar.
+      </p>
+    );
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
       {/* Operação primeiro: ela muda o significado do número que vem depois. */}
       <div className="grid grid-cols-3 gap-2">
-        {OPERATIONS.map((op) => (
+        {allowed.map((op) => (
           <Button
             key={op}
             type="button"
@@ -343,6 +369,21 @@ export function Coletor() {
               />
             </div>
 
+            {needsReason && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="collector-reason">Motivo</Label>
+                <Input
+                  id="collector-reason"
+                  value={reason}
+                  autoComplete="off"
+                  maxLength={500}
+                  placeholder="Por que o estoque está mudando?"
+                  onChange={(event) => setReason(event.target.value)}
+                  className="h-12"
+                />
+              </div>
+            )}
+
             {/* Prévia antes de gravar: no chão da loja, descobrir o engano
                 depois vira um segundo movimento e histórico sujo. */}
             {quantity.trim() !== "" && !blindCount && (
@@ -411,7 +452,9 @@ export function Coletor() {
                   {OPERATION_LABEL[item.operation]}
                 </Badge>
                 <span className="tabular-nums text-muted-foreground">
-                  {item.previousStock} → {item.newStock}
+                  {item.isBlind
+                    ? `contado ${item.quantity}`
+                    : `${item.previousStock} → ${item.newStock}`}
                 </span>
               </span>
             </div>

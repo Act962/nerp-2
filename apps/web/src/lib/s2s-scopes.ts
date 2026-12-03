@@ -56,6 +56,16 @@ const ESCOPO_POR_PATH = new Map<string, string>([
   ["sales.get", "sales:rw"],
   ["sales.create", "sales:rw"],
   ["stocks.list", "stocks:rw"],
+  // Galpão do WMS para a sala NERP do Órbita Station: só leitura.
+  ["wms.listWarehouses", "stocks:rw"],
+  ["wms.getWarehouse", "stocks:rw"],
+  ["wms.getWarehouseVersion", "stocks:rw"],
+  ["wms.saveAreas", "stocks:rw"],
+  ["wms.createMissingAreas", "stocks:rw"],
+  // Pátio das docas pela sala do galpão (spec wms-patio-pelo-orbita).
+  ["wms.dockBoard", "stocks:rw"],
+  ["wms.dockVehicle", "stocks:rw"],
+  ["wms.releaseDock", "stocks:rw"],
   ["dashboard.list", "dashboard:r"],
 ]);
 

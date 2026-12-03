@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Móvel em foco — proposta</title>
+<style>
+  :root { --bg:#0b1020; --panel:#121a2e; --line:rgba(255,255,255,.1); --ink:#f1f5f9; --mute:#94a3b8; --brand:#3b82f6; --rail:#d0021b; --metal:#1c1f26; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, system-ui, sans-serif; background:#e9edf2; color:#0f172a; padding:24px; }
+  h1 { font-size:18px; margin:0 0 4px; } .sub { font-size:13px; color:#475569; margin:0 0 18px; max-width:880px; }
+  .stage { position:relative; width:960px; max-width:100%; height:620px; border-radius:18px; overflow:hidden; background:radial-gradient(ellipse at 50% 30%, #1e293b, var(--bg)); color:var(--ink); box-shadow:0 20px 50px rgba(15,23,42,.35); }
+  .top { position:absolute; inset:14px 14px auto 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .back { background:rgba(255,255,255,.08); border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-size:13px; }
+  .title { font-weight:700; font-size:16px; margin-right:auto; }
+  .field { display:flex; flex-direction:column; gap:3px; }
+  .field span { font-size:10px; color:var(--mute); text-transform:uppercase; letter-spacing:.05em; }
+  .select { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:10px; padding:7px 12px; font-size:13px; min-width:130px; display:flex; justify-content:space-between; gap:10px; }
+  .seg { display:flex; background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:10px; padding:3px; }
+  .seg b { font-size:12px; padding:5px 12px; border-radius:7px; color:var(--mute); font-weight:600; }
+  .seg b.on { background:#f1f5f9; color:#0f172a; }
+  /* gôndola de frente */
+  .gondola { position:absolute; left:50%; top:96px; transform:translateX(-50%); width:620px; height:400px; }
+  .header { height:34px; border-radius:8px 8px 0 0; background:linear-gradient(#2563eb,#1d4ed8); display:flex; align-items:center; justify-content:center; font-weight:800; letter-spacing:.12em; font-size:15px; }
+  .body { position:relative; height:350px; background: repeating-linear-gradient(90deg, #232733 0 2px, #2b303c 2px 14px); border-left:10px solid var(--metal); border-right:10px solid var(--metal); }
+  .body:after { content:""; position:absolute; inset:0; background-image: radial-gradient(rgba(0,0,0,.45) 1.4px, transparent 1.6px); background-size:14px 14px; }
+  .shelf { position:absolute; left:0; right:0; height:62px; display:grid; grid-template-columns:repeat(6, 1fr); gap:6px; padding:0 8px; z-index:1; }
+  .shelf:after { content:""; position:absolute; left:0; right:0; bottom:-8px; height:8px; background:linear-gradient(#e5e7eb,#9ca3af); }
+  .shelf:before { content:""; position:absolute; left:0; right:0; bottom:-14px; height:6px; background:var(--rail); }
+  .slot { position:relative; border-radius:6px; display:flex; align-items:flex-end; justify-content:center; }
+  .slot.empty { border:2px dashed rgba(148,163,184,.55); color:#cbd5e1; align-items:center; font-size:22px; cursor:pointer; }
+  .slot.empty:hover { border-color:#60a5fa; background:rgba(59,130,246,.12); }
+  .slot.target { border-color:#facc15; background:rgba(250,204,21,.14); box-shadow:0 0 0 3px rgba(250,204,21,.25); }
+  .prod { width:78%; border-radius:5px 5px 2px 2px; box-shadow: inset 0 -10px 0 rgba(0,0,0,.12), 0 2px 0 rgba(0,0,0,.3); display:flex; align-items:center; justify-content:center; text-align:center; font-size:8.5px; font-weight:700; color:#fff; padding:3px; line-height:1.1; }
+  .price { position:absolute; bottom:-13px; left:50%; transform:translateX(-50%); background:#fff; color:#0f172a; font-size:8px; font-weight:800; padding:0 4px; border-radius:2px; z-index:2; white-space:nowrap; }
+  .drop { position:absolute; left:50%; transform:translateX(-50%); animation: drop 2.8s cubic-bezier(.3,.0,.4,1) infinite; }
+  @keyframes drop { 0% { bottom: 320px; opacity:0; } 12% { opacity:1; } 45% { bottom: 0; } 52% { bottom: 14px; } 60% { bottom: 0; } 64% { bottom: 4px; } 70%,100% { bottom:0; } }
+  .ghost { position:absolute; left:50%; top:-260px; transform:translateX(-50%); width:2px; height:250px; background:linear-gradient(transparent, rgba(250,204,21,.6)); animation: beam 2.8s infinite; }
+  @keyframes beam { 0%,40% { opacity:1; } 55%,100% { opacity:0; } }
+  /* seletor de produto */
+  .picker { position:absolute; right:14px; bottom:14px; width:300px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:12px; }
+  .picker .search { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:12px; color:var(--mute); margin:8px 0; }
+  .card { display:flex; gap:10px; align-items:center; padding:7px; border-radius:10px; font-size:12px; }
+  .card.on { background:rgba(59,130,246,.18); outline:1px solid rgba(59,130,246,.5); }
+  .card i { width:26px; height:34px; border-radius:4px; display:block; }
+  .card small { color:var(--mute); display:block; }
+  .count { position:absolute; left:14px; bottom:14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 14px; font-size:12px; }
+  .count b { font-size:18px; display:block; }
+  .count .bar { margin-top:6px; height:6px; background:rgba(255,255,255,.1); border-radius:99px; width:180px; overflow:hidden; } .count .bar i { display:block; height:100%; width:45%; background:#22c55e; }
+  .btn { background:var(--brand); color:#fff; border-radius:10px; padding:8px 12px; font-size:12px; font-weight:600; display:inline-block; margin-top:8px; }
+  .note { max-width:960px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; font-size:13px; line-height:1.6; margin-top:18px; }
+  .rot { display:inline-flex; align-items:center; gap:8px; }
+</style>
+</head>
+<body>
+<h1>Móvel em foco — proposta</h1>
+<p class="sub">Clicou num móvel na loja: a câmera voa até ele e o mostra de frente, ocupando a tela. Em cima, o que ele é, o modelo e o lado (frente/verso). Cada espaço da prateleira é clicável: escolhe o produto e ele cai de cima até o lugar, como num jogo.</p>
+
+<div class="stage">
+  <div class="top">
+    <span class="back">← Voltar à loja</span>
+    <span class="title">Gôndola 01</span>
+    <div class="field"><span>O que é</span><div class="select">Gôndola dupla <b>▾</b></div></div>
+    <div class="field"><span>Modelo</span><div class="select">Gôndola dupla <b>▾</b></div></div>
+    <div class="field"><span>Lado</span><div class="seg"><b class="on">Frente</b><b>Verso</b></div></div>
+    <div class="field"><span>Categoria da frente</span><div class="select">LIMPEZA <b>▾</b></div></div>
+  </div>
+
+  <div class="gondola">
+    <div class="header">LIMPEZA</div>
+    <div class="body">
+      <div class="shelf" style="top:6px">
+        <div class="slot"><div class="prod" style="height:46px;background:#e11d48">OMO 1,6kg</div><span class="price">R$ 21,90</span></div>
+        <div class="slot"><div class="prod" style="height:50px;background:#2563eb">Ariel Líquido 3L</div><span class="price">R$ 39,90</span></div>
+        <div class="slot"><div class="prod" style="height:44px;background:#16a34a">Brilhante 1,6kg</div><span class="price">R$ 18,49</span></div>
+        <div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div>
+      </div>
+      <div class="shelf" style="top:92px">
+        <div class="slot"><div class="prod" style="height:52px;background:#0ea5e9">Comfort 2L</div><span class="price">R$ 17,99</span></div>
+        <div class="slot"><div class="prod" style="height:50px;background:#a855f7">Downy 2L</div><span class="price">R$ 19,90</span></div>
+        <div class="slot target"><div class="ghost"></div><div class="prod drop" style="height:48px;width:78%;background:#f97316">Mon Bijou 2L</div></div>
+        <div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div>
+      </div>
+      <div class="shelf" style="top:178px">
+        <div class="slot"><div class="prod" style="height:40px;background:#0284c7">Tixan Pó 2kg</div><span class="price">R$ 24,90</span></div>
+        <div class="slot"><div class="prod" style="height:52px;background:#facc15;color:#1e293b">Tixan Líquido 3L</div><span class="price">R$ 32,90</span></div>
+        <div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div>
+      </div>
+      <div class="shelf" style="top:264px">
+        <div class="slot"><div class="prod" style="height:54px;background:#db2777">Vanish 1L</div><span class="price">R$ 15,90</span></div>
+        <div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div><div class="slot empty">+</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="count">
+    <span>Espaços preenchidos</span>
+    <b>9 de 24</b>
+    <div class="bar"><i></i></div>
+    <span class="btn">Preencher o resto pela categoria</span>
+  </div>
+
+  <div class="picker">
+    <b style="font-size:13px">Colocar no espaço · prateleira 2, posição 3</b>
+    <div class="search">🔍 Buscar produto em LIMPEZA…</div>
+    <div class="card on"><i style="background:#f97316"></i><div>Mon Bijou Amaciante 2L<small>R$ 12,49 · estoque 34</small></div></div>
+    <div class="card"><i style="background:#22c55e"></i><div>OMO Lava-Roupas Líquido 3L<small>R$ 44,90 · estoque 12</small></div></div>
+    <div class="card"><i style="background:#64748b"></i><div>Surf Sabão em Pó 1,6kg<small>R$ 13,90 · estoque 0 (ruptura)</small></div></div>
+  </div>
+</div>
+
+<div class="note">
+  <b>Como funciona:</b><br>
+  • Clicar no móvel na loja abre o <b>móvel em foco</b>: a câmera vai até ele, de frente, com as prateleiras grandes. "Voltar à loja" devolve a vista de antes.<br>
+  • Cada espaço vazio tem um <b>+</b>. Tocou: abre a lista de produtos (da categoria do lado, com busca e estoque). Escolheu: o produto <b>cai de cima e quica</b> até o lugar. Arrastar um produto troca de lugar; tocar nele dá "Trocar" e "Tirar".<br>
+  • O que se coloca aqui vai para o <b>mesmo rascunho</b> e para o planograma só no "Salvar alterações e publicar". "Preencher o resto pela categoria" completa só os espaços vazios.<br>
+  • <span class="rot"><b>Girar:</b> na loja, o anel foi trocado por uma seta circular com ponta (↻) sobre um disco branco, para ficar claro que é girar.</span>
+</div>
+</body>
+</html>

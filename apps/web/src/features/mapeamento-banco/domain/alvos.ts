@@ -14,7 +14,22 @@ export const TIPOS_DO_NERP = [
   "cliente",
   "preco",
   "promocao",
+  // WMS do cliente (spec wms-espelho-swms): o galpão espelhado no NERP vem destes três, de qualquer WMS.
+  "enderecoWms",
+  "loteWms",
+  "lotePickingWms",
+  "pickingWms",
+  "medidaProdutoWms",
 ] as const;
+/** Tipos do WMS: não entram na importação de cadastro; quem lê é o espelho do galpão (`features/wms`). */
+export const TIPOS_DO_WMS = [
+  "enderecoWms",
+  "loteWms",
+  "lotePickingWms",
+  "pickingWms",
+  "medidaProdutoWms",
+] as const;
+export type TipoDoWms = (typeof TIPOS_DO_WMS)[number];
 export type TipoDoNerp = (typeof TIPOS_DO_NERP)[number];
 
 export type TipoDoCampo = "texto" | "numero" | "data" | "booleano";
@@ -39,6 +54,10 @@ export const CONVERSOES = [
   "simEhVerdadeiro",
   "gtinValido",
   "somenteDigitos",
+  "contaDoZero",
+  "centimetroParaMilimetro",
+  "metroParaMilimetro",
+  "quiloParaGrama",
 ] as const;
 export type Conversao = (typeof CONVERSOES)[number];
 
@@ -48,12 +67,21 @@ export const ROTULO_DA_CONVERSAO: Record<Conversao, string> = {
   simEhVerdadeiro: "S / SIM / 1 = sim",
   gtinValido: "Só código de barras válido",
   somenteDigitos: "Só dígitos (tira a máscara)",
+  contaDoZero: "O ERP conta a partir de 0 (0 vira 1)",
+  centimetroParaMilimetro: "O ERP guarda em centímetros",
+  metroParaMilimetro: "O ERP guarda em metros",
+  quiloParaGrama: "O ERP guarda em quilos",
 };
 
 export const CONVERSOES_POR_TIPO: Record<TipoDoCampo, readonly Conversao[]> = {
   booleano: ["vazioEhVerdadeiro", "preenchidoEhVerdadeiro", "simEhVerdadeiro"],
   texto: ["gtinValido", "somenteDigitos"],
-  numero: [],
+  numero: [
+    "contaDoZero",
+    "centimetroParaMilimetro",
+    "metroParaMilimetro",
+    "quiloParaGrama",
+  ],
   data: [],
 };
 
@@ -303,7 +331,239 @@ export const ALVOS: Record<TipoDoNerp, Alvo> = {
       campo("regiao", "Região / tabela", "texto", false, "Onde vale."),
     ],
   },
+  enderecoWms: {
+    tipo: "enderecoWms",
+    chave: ["identificador"],
+    rotulo: "Endereço do WMS",
+    descricao:
+      "Endereços do galpão no WMS do cliente: rua, prédio, nível e apto. Cada linha é um endereço que existe lá.",
+    campos: [
+      campo(
+        "identificador",
+        "Código do endereço",
+        "texto",
+        true,
+        "Código único do endereço no ERP. É o que liga lote e picking ao endereço e o que mantém o espelho estável.",
+      ),
+      campo("rua", "Rua", "texto", true, "Rua (corredor) do endereço."),
+      campo(
+        "predio",
+        "Prédio",
+        "numero",
+        true,
+        "Prédio (coluna/módulo) na rua.",
+      ),
+      campo(
+        "nivel",
+        "Nível",
+        "numero",
+        true,
+        "Nível na vertical. Se o ERP chama o chão de 0, use a conversão 'conta a partir de 0'.",
+      ),
+      campo(
+        "apto",
+        "Apto",
+        "numero",
+        true,
+        "Posição (vão) no nível. Se o ERP começa em 0, use 'conta a partir de 0'.",
+      ),
+      campo("filial", "Filial", "texto", false, "Filial dona do endereço."),
+      campo(
+        "codigoBarras",
+        "Código de barras",
+        "texto",
+        false,
+        "Código da etiqueta do endereço no ERP.",
+      ),
+      campo(
+        "bloqueado",
+        "Bloqueado",
+        "booleano",
+        false,
+        "Endereço bloqueado no ERP. Precisa de uma conversão.",
+      ),
+    ],
+  },
+  loteWms: {
+    tipo: "loteWms",
+    chave: ["identificador", "codigoProduto"],
+    rotulo: "Lote no endereço (WMS)",
+    descricao:
+      "O que está guardado em cada endereço: produto, quantidade, lote e validade (pulmão ou área).",
+    campos: [
+      campo(
+        "codigoProduto",
+        "Código do produto",
+        "texto",
+        true,
+        "O mesmo código mapeado em Produto.",
+      ),
+      campo(
+        "identificador",
+        "Código da linha",
+        "texto",
+        true,
+        "Código único desta linha no ERP (com o produto).",
+      ),
+      campo(
+        "codigoEndereco",
+        "Código do endereço",
+        "texto",
+        true,
+        "O mesmo código mapeado em 'Código do endereço' do Endereço do WMS.",
+      ),
+      campo(
+        "quantidade",
+        "Quantidade",
+        "numero",
+        true,
+        "Quantidade no endereço.",
+      ),
+      campo("lote", "Lote", "texto", false, "Número do lote."),
+      campo("validade", "Validade", "data", false, "Data de validade do lote."),
+      campo(
+        "reservada",
+        "Reservada",
+        "numero",
+        false,
+        "Já comprometida em pedido.",
+      ),
+      campo(
+        "bloqueado",
+        "Bloqueado",
+        "booleano",
+        false,
+        "Lote bloqueado no ERP. Precisa de uma conversão.",
+      ),
+      campo("filial", "Filial", "texto", false, "Filial do estoque."),
+    ],
+  },
+  lotePickingWms: {
+    tipo: "lotePickingWms",
+    chave: ["identificador", "codigoProduto"],
+    rotulo: "Lote no picking (WMS)",
+    descricao:
+      "Saldo que está no endereço de picking, quando o WMS guarda o picking numa tabela à parte do pulmão. Mesmos campos do Lote no endereço.",
+    campos: [] as CampoDoAlvo[],
+  },
+  pickingWms: {
+    tipo: "pickingWms",
+    chave: ["identificador", "codigoProduto"],
+    rotulo: "Picking (WMS)",
+    descricao:
+      "Endereço de picking de cada produto: o lugar fixo de onde se separa, com capacidade e reposição.",
+    campos: [
+      campo(
+        "codigoProduto",
+        "Código do produto",
+        "texto",
+        true,
+        "O mesmo código mapeado em Produto.",
+      ),
+      campo(
+        "identificador",
+        "Código da linha",
+        "texto",
+        true,
+        "Código único desta linha no ERP (com o produto).",
+      ),
+      campo(
+        "codigoEndereco",
+        "Código do endereço",
+        "texto",
+        true,
+        "O mesmo código mapeado em 'Código do endereço' do Endereço do WMS.",
+      ),
+      campo(
+        "quantidade",
+        "Quantidade no picking",
+        "numero",
+        false,
+        "Saldo que está no picking agora.",
+      ),
+      campo(
+        "capacidade",
+        "Capacidade",
+        "numero",
+        false,
+        "Quanto cabe no picking: vira o máximo da reposição.",
+      ),
+      campo(
+        "minimo",
+        "Mínimo",
+        "numero",
+        false,
+        "Abaixo disso, repõe. Se o ERP guarda em %, use 'Percentual de reposição'.",
+      ),
+      campo(
+        "percentualReposicao",
+        "Percentual de reposição",
+        "numero",
+        false,
+        "% da capacidade que dispara a reposição (mínimo = capacidade × % ÷ 100).",
+      ),
+      campo("lote", "Lote", "texto", false, "Lote que está no picking."),
+      campo(
+        "validade",
+        "Validade",
+        "data",
+        false,
+        "Validade do que está no picking.",
+      ),
+      campo("reservada", "Reservada", "numero", false, "Já comprometida."),
+      campo("filial", "Filial", "texto", false, "Filial do picking."),
+    ],
+  },
+  medidaProdutoWms: {
+    tipo: "medidaProdutoWms",
+    chave: ["codigoProduto"],
+    rotulo: "Medida da caixa (WMS)",
+    descricao:
+      "Altura, largura, comprimento e peso da caixa de cada produto, para o galpão desenhar a caixa no tamanho real. Só preenche o que está vazio no NERP.",
+    campos: [
+      campo(
+        "codigoProduto",
+        "Código do produto",
+        "texto",
+        true,
+        "O mesmo código mapeado em Produto.",
+      ),
+      campo(
+        "altura",
+        "Altura da caixa (mm)",
+        "numero",
+        false,
+        "Use a conversão se o ERP guarda em centímetros ou metros.",
+      ),
+      campo("largura", "Largura da caixa (mm)", "numero", false, "Idem."),
+      campo(
+        "comprimento",
+        "Comprimento da caixa (mm)",
+        "numero",
+        false,
+        "Idem.",
+      ),
+      campo(
+        "pesoBruto",
+        "Peso bruto da caixa (g)",
+        "numero",
+        false,
+        "Use 'O ERP guarda em quilos' se for o caso.",
+      ),
+      campo(
+        "filial",
+        "Filial",
+        "texto",
+        false,
+        "Quando a medida é por filial: vale a do galpão.",
+      ),
+    ],
+  },
 };
+
+// O picking em tabela à parte tem o mesmo formato do lote do pulmão.
+
+ALVOS.lotePickingWms.campos = ALVOS.loteWms.campos;
 
 export type Compatibilidade = "ok" | "aviso" | "erro";
 

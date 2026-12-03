@@ -8,6 +8,8 @@ export const config = {
   ],
 };
 
+import { REQUEST_PATH_HEADER } from "@/lib/request-path";
+
 export function middleware(request: NextRequest) {
   const url = request.nextUrl;
 
@@ -76,6 +78,10 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/produtos") ||
     pathname.startsWith("/precos") ||
     pathname.startsWith("/estoque") ||
+    pathname.startsWith("/wms") ||
+    pathname.startsWith("/station") ||
+    pathname.startsWith("/loja-3d") ||
+    pathname.startsWith("/store-models") ||
     pathname.startsWith("/vendas") ||
     pathname.startsWith("/compras") ||
     pathname.startsWith("/financeiro") ||
@@ -103,7 +109,10 @@ export function middleware(request: NextRequest) {
     // Página de autorização de cancelamento aberta no celular do supervisor.
     pathname.startsWith("/autorizar")
   ) {
-    return NextResponse.next();
+    // O caminho pedido vai junto: sem sessão, o login devolve a pessoa para cá (ex.: QR da etiqueta do WMS).
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set(REQUEST_PATH_HEADER, `${pathname}${url.search}`);
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN || "localhost:3000";

@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { verifiedBuyerId } from "@/features/storefront/server/customer-session";
 import {
   fotoDoProduto,
   temFotoCadastrada,
@@ -24,7 +25,7 @@ export const getProductAndProductsByCategory = base
       catalogUserId: z.string().optional(),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     try {
       const organization = await prisma.organization.findUnique({
         where: {
@@ -80,9 +81,14 @@ export const getProductAndProductsByCategory = base
 
       // Resolve tabela do buyer (guest = default).
       let buyerPriceListId: string | null = null;
-      if (input.catalogUserId) {
+      const buyerId = await verifiedBuyerId(
+        context.headers,
+        organization.id,
+        input.catalogUserId,
+      );
+      if (buyerId) {
         const cu = await prisma.catalogUser.findFirst({
-          where: { id: input.catalogUserId, organizationId: organization.id },
+          where: { id: buyerId, organizationId: organization.id },
           select: { priceListId: true },
         });
         buyerPriceListId = cu?.priceListId ?? null;

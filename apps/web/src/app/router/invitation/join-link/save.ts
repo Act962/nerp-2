@@ -6,7 +6,7 @@ import { requireVerifiedOrgMiddleware } from "@/app/middlewares/verified-org";
 import prisma from "@/lib/db";
 import { buildJoinLink, generateJoinToken } from "@/lib/join-link";
 import { isOrgAdmin } from "@/lib/org-access";
-import { PAGE_PERMISSION_KEYS } from "@/lib/permissions";
+import { sanitizePermissions } from "@/lib/permissions";
 
 /**
  * Cria um link novo ou edita um existente.
@@ -43,9 +43,7 @@ export const saveJoinLink = base
 
     // Só chaves conhecidas: string solta viraria permissão fantasma que
     // ninguém consegue revisar depois na tela de permissões.
-    const permissions = input.permissions.filter((key) =>
-      (PAGE_PERMISSION_KEYS as readonly string[]).includes(key),
-    );
+    const { permissions } = sanitizePermissions(input.permissions);
     const expiresAt = input.expiresInDays
       ? new Date(Date.now() + input.expiresInDays * 24 * 60 * 60 * 1000)
       : null;

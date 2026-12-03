@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelos do 3D Warehouse</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2b2d33; color: #f1f5f9; font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+  .tag { position: fixed; transform: translate(-50%, 0); font-size: 12px; font-weight: 600; background: rgba(15,23,42,.7); padding: 3px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap; }
+  #info { position: fixed; left: 12px; bottom: 12px; font-size: 11px; color: #cbd5e1; white-space: pre; background: rgba(15,23,42,.6); padding: 8px; border-radius: 8px; max-height: 40vh; overflow: auto; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { ColladaLoader } from "three/addons/loaders/ColladaLoader.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#2b2d33");
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.add(new THREE.HemisphereLight("#fff", "#3a3d45", 0.9));
+const sun = new THREE.DirectionalLight("#fff", 2);
+sun.position.set(-8, 16, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14 });
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: "#2b2d33", roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const MODELS = [
+  { dir: "gondola-parede", label: "Gôndola (Topos)" },
+  { dir: "gondola-central", label: "Gôndola central (Nicolas)" },
+  { dir: "geladeira", label: "Geladeira Refrimate" },
+  { dir: "ilha", label: "Ilha (Fernando C.)" },
+  { dir: "caixa", label: "Caixa (Mahler)" },
+];
+const loader = new ColladaLoader();
+const info = document.getElementById("info");
+const tags = [];
+let cursorX = 0;
+const lines = [];
+
+const only = new URLSearchParams(location.search).get("so");
+for (const model of MODELS.filter((item) => !only || item.dir === only)) {
+  const collada = await loader.loadAsync(`modelos/${model.dir}/model.dae`).catch((error) => { lines.push(`${model.label}: ERRO ${error.message}`); return null; });
+  if (!collada) continue;
+  const object = collada.scene;
+  object.traverse((child) => {
+    if (child.isMesh) { child.castShadow = true; child.receiveShadow = true; }
+  });
+  const holder = new THREE.Group(); holder.add(object); scene.add(holder);
+  object.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  object.position.sub(new THREE.Vector3(center.x, box.min.y, center.z));
+  holder.position.set(cursorX + size.x / 2, 0, 0);
+  cursorX += size.x + 1.2;
+  let meshes = 0, tris = 0;
+  object.traverse((child) => { if (child.isMesh) { meshes++; tris += (child.geometry.index ? child.geometry.index.count : child.geometry.attributes.position.count) / 3; } });
+  const names = [];
+  object.traverse((child) => { if (child !== object && child.name && names.length < 12 && child.parent === object.children[0]?.parent) names.push(child.name); });
+  if (only) {
+    const describe = (node, depth) => {
+      if (depth > 3) return;
+      for (const child of node.children) {
+        const childBox = new THREE.Box3().setFromObject(child);
+        if (childBox.isEmpty()) continue;
+        const childSize = childBox.getSize(new THREE.Vector3());
+        let count = 0; child.traverse((part) => { if (part.isMesh) count++; });
+        lines.push(`${"  ".repeat(depth)}${child.name || "(sem nome)"}: ${childSize.x.toFixed(2)}×${childSize.y.toFixed(2)}×${childSize.z.toFixed(2)} · ${count} malhas`);
+        if (count > 1 && node.children.length < 40) describe(child, depth + 1);
+      }
+    };
+    describe(object, 0);
+  }
+  lines.push(`${model.label}: ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} m · ${meshes} malhas · ${Math.round(tris)} triângulos`);
+  const el = Object.assign(document.createElement("div"), { className: "tag", textContent: model.label });
+  document.body.appendChild(el);
+  tags.push({ holder, el });
+}
+info.textContent = lines.join("\n");
+window.__modelInfo = lines;
+
+const all = new THREE.Box3().setFromObject(scene.children.find((c) => c === scene.children.at(-1)) ? scene : scene);
+const box = new THREE.Box3();
+tags.forEach(({ holder }) => box.expandByObject(holder));
+const center = box.getCenter(new THREE.Vector3());
+const radius = box.getBoundingSphere(new THREE.Sphere()).radius;
+controls.target.copy(center);
+camera.position.copy(center).add(new THREE.Vector3(-0.35, 0.55, 0.75).normalize().multiplyScalar(radius * 2.3));
+
+addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const point = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  controls.update(); renderer.render(scene, camera);
+  for (const { holder, el } of tags) {
+    point.setFromMatrixPosition(holder.matrixWorld).project(camera);
+    el.style.left = `${(point.x * 0.5 + 0.5) * innerWidth}px`;
+    el.style.top = `${(-point.y * 0.5 + 0.5) * innerHeight + 16}px`;
+  }
+});
+</script>
+</body>
+</html>

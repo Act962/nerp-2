@@ -47,6 +47,7 @@ export async function chavePertenceAOrg(
     prisma.distributor.count({ where: { ...where, logo: key } }),
     prisma.store.count({ where: { ...where, coverImageKey: key } }),
     prisma.pdvPhoto.count({ where: { ...where, photos: { has: key } } }),
+    prisma.vehicle.count({ where: { ...where, bodyLogoKey: key } }),
   ]);
 
   return contagens.some((n) => n > 0);

@@ -1,4 +1,5 @@
 import { createPurchaseFinanceEntries } from "@/features/financeiro/server/purchase-entries";
+import { avisarEtapaAoOrbita } from "@/features/wms/server/avisar-etapa-ao-orbita";
 import { unitCost } from "@/features/purchases/lib/purchase-totals";
 import { MovementType } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
@@ -39,7 +40,7 @@ export const processPurchase = p
 
     const receivedAt = new Date();
 
-    return prisma.$transaction(
+    const processed = await prisma.$transaction(
       async (tx) => {
         // 1. Trava por compare-and-swap, ANTES de qualquer efeito colateral.
         //
@@ -207,4 +208,11 @@ export const processPurchase = p
       },
       { timeout: TRANSACTION_TIMEOUT_MS },
     );
+    avisarEtapaAoOrbita({
+      organizationId: context.org.id,
+      step: "recebimento",
+      refId: input.id,
+      userId: context.user.id,
+    });
+    return processed;
   });

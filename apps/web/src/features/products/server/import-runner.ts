@@ -1,6 +1,7 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/db";
+import { memberHasAction } from "@/lib/org-access";
 import { S3 } from "@/lib/s3-client";
 import type { ImportMapping } from "@/features/products/import-fields";
 import { createProductForOrg } from "./create-product";
@@ -97,6 +98,13 @@ export async function runProductImport(importId: string): Promise<void> {
   let createdRows = 0;
   let processedRows = 0;
 
+  // Saldo da planilha só entra se quem importou pode movimentar estoque.
+  const canSetStock = await memberHasAction(
+    record.organizationId,
+    record.createdById,
+    "estoque-movimentar",
+  );
+
   // `null` = plano sem limite. Conferido uma vez, antes do laço: contar a
   // cada linha custaria uma consulta por produto.
   const vagas = await vagasRestantes(record.organizationId, "produtos");
@@ -136,6 +144,7 @@ export async function runProductImport(importId: string): Promise<void> {
         await createProductForOrg(
           {
             ...mapped.input,
+            currentStock: canSetStock ? mapped.input.currentStock : undefined,
             categoryId,
             thumbnail: thumbnailKey ?? undefined,
             images: imageKeys.length ? imageKeys : undefined,

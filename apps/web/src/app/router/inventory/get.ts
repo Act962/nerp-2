@@ -22,6 +22,8 @@ export const getInventoryCount = p
         notes: z.string().nullable(),
         startedAt: z.string(),
         appliedAt: z.string().nullable(),
+        /** Quem abriu a tela contou algum item: não pode aplicar (só o dono, com motivo). */
+        isCountedByMe: z.boolean(),
       }),
       items: z.array(
         z.object({
@@ -61,6 +63,7 @@ export const getInventoryCount = p
         items: {
           select: {
             productId: true,
+            countedById: true,
             countedQuantity: true,
             systemQuantity: true,
             countedAt: true,
@@ -96,6 +99,9 @@ export const getInventoryCount = p
         notes: count.notes,
         startedAt: count.startedAt.toISOString(),
         appliedAt: count.appliedAt?.toISOString() ?? null,
+        isCountedByMe: count.items.some(
+          (item) => item.countedById === context.user.id,
+        ),
       },
       items: lines.map((line) => ({
         productId: line.productId,

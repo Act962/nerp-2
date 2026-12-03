@@ -13,7 +13,7 @@ export const getPlanogramFull = base
   .input(z.object({ id: z.string() }))
   .handler(async ({ input, context, errors }) => {
     const planogram = await prisma.planogram.findFirst({
-      where: { id: input.id, organizationId: context.org.id },
+      where: { id: input.id, organizationId: context.org.id, purpose: "LOJA" },
       include: {
         fixtures: {
           orderBy: { order: "asc" },

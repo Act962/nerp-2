@@ -7,6 +7,7 @@ import {
   storeNormalizedPhoto,
 } from "@/features/planogram/server/product-photo-storage";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Recorta a foto que JÁ está no cadastro, sem exigir upload.
@@ -39,6 +40,11 @@ export const recutProductPhoto = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      ["produtos", "produto-trocar-foto", "planograma"],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.productId, organizationId: context.org.id },
       select: { id: true, thumbnail: true },

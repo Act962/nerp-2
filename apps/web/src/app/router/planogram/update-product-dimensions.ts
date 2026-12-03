@@ -2,6 +2,7 @@ import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Procedure estreita de propósito. `products.update` NÃO serve aqui: o input
@@ -28,6 +29,11 @@ export const updateProductDimensions = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      ["produtos", "produto-medir", "planograma"],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.id, organizationId: context.org.id },
       select: { id: true },

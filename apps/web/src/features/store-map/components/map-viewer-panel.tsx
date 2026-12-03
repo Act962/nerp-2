@@ -45,6 +45,7 @@ const TYPE_LABELS: Record<MapObjectType, string> = {
   RESTRICTED_AREA: "Área restrita",
   PIN: "Pin",
   TEXT: "Texto",
+  PALLET_RACK: "Porta-palete",
 };
 
 function formatDate(iso: string | null): string | null {
@@ -149,6 +150,7 @@ export function MapViewerPanel({ storeName }: MapViewerPanelProps) {
                 alt={mediaTypeName ?? "Foto modelo"}
                 fill
                 sizes="36px"
+                unoptimized={/^https?:\/\//i.test(modelPhotos[0])}
                 className="object-cover"
               />
             </button>
@@ -215,7 +217,9 @@ export function MapViewerPanel({ storeName }: MapViewerPanelProps) {
         <InfoRow
           label="Visibilidade"
           value={
-            object.visibility ? SPACE_VISIBILITY_LABELS[object.visibility] : null
+            object.visibility
+              ? SPACE_VISIBILITY_LABELS[object.visibility]
+              : null
           }
         />
         <InfoRow label="Indústria" value={supplierName} />
@@ -265,6 +269,7 @@ export function MapViewerPanel({ storeName }: MapViewerPanelProps) {
                   alt={mediaTypeName ?? "Foto modelo"}
                   fill
                   sizes="200px"
+                  unoptimized={/^https?:\/\//i.test(key)}
                   className="object-cover"
                 />
               </div>

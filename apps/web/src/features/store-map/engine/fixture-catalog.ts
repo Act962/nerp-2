@@ -27,6 +27,7 @@ const KIND_TO_MAP_TYPE: Record<FixtureKind, MapObjectType> = {
   GELADEIRA: "GONDOLA",
   EXPOSITOR: "GONDOLA",
   CLIP_STRIP: "GONDOLA",
+  PORTA_PALETE: "PALLET_RACK",
 };
 
 /**
@@ -42,6 +43,7 @@ const DEFAULT_LANES_BY_KIND: Record<FixtureKind, number> = {
   GELADEIRA: 2,
   EXPOSITOR: 1,
   CLIP_STRIP: 1,
+  PORTA_PALETE: 1,
 };
 
 export interface MapFixtureModel {

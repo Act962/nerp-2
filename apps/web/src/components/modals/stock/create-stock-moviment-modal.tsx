@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useCan } from "@/features/members/hooks/use-can";
 import { useProducts } from "@/features/products/hooks/use-products";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { MovementType } from "@/generated/prisma/enums";
@@ -57,7 +58,7 @@ const CreateMovimentSchema = z.object({
   type: z.custom<MovementType>(),
   productId: z.string().min(1, "Selecione um produto"),
   quantity: z.number().min(1, "Informe a quantidade"),
-  description: z.string().optional(),
+  description: z.string().trim().min(3, "Informe o motivo"),
 });
 
 // Só os três tipos que este formulário realmente registra. Os outros cinco do
@@ -94,6 +95,7 @@ export function CreateStockMovimentModal({
   onSuccess,
 }: CreateStockMovimentModalProps = {}) {
   const queryClient = useQueryClient();
+  const { can } = useCan();
   const [openModal, setOpenModal] = useState(false);
   const [openProduct, setOpenProduct] = useState(false);
   const [searchProduct, setSearchProduct] = useState("");
@@ -157,13 +159,11 @@ export function CreateStockMovimentModal({
   const onSubmit = (data: CreateMovimentSchemaType) => {
     switch (data.type) {
       case MovementType.ENTRADA:
-        onRegisterEntry.mutate(data);
+        onRegisterEntry.mutate({ ...data, type: data.type });
         break;
       case MovementType.SAIDA:
-        onRegisterOutput.mutate(data);
-        break;
       case MovementType.PERDA:
-        onRegisterOutput.mutate(data);
+        onRegisterOutput.mutate({ ...data, type: data.type });
         break;
       default:
         break;
@@ -184,6 +184,8 @@ export function CreateStockMovimentModal({
       setSelectedProductName(product?.name ?? "");
     }
   }, [openModal, form.reset, product?.id, product?.name]);
+
+  if (!can("estoque-movimentar")) return null;
 
   return (
     <Dialog open={openModal} onOpenChange={setOpenModal}>
@@ -332,16 +334,19 @@ export function CreateStockMovimentModal({
             <Controller
               name="description"
               control={form.control}
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor={field.name}>Descrição</FieldLabel>
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor={field.name}>Motivo</FieldLabel>
                   <Textarea
                     {...field}
                     id={field.name}
-                    placeholder="Adicione uma observação sobre esta movimentação"
+                    placeholder="Por que o estoque está mudando?"
                     className="min-h-[100px]"
                     disabled={isRegisterLoading}
                   />
+                  {fieldState.error && (
+                    <FieldError> {fieldState.error.message} </FieldError>
+                  )}
                 </Field>
               )}
             />

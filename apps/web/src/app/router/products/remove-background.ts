@@ -7,6 +7,7 @@ import {
   storeNormalizedPhoto,
 } from "@/features/planogram/server/product-photo-storage";
 import prisma from "@/lib/db";
+import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Remove o fundo da foto ATUAL do produto e grava no cadastro. Reusa o mesmo
@@ -31,6 +32,16 @@ export const removeProductBackground = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    await requireMemberPermission(
+      context,
+      [
+        "produtos",
+        "produto-trocar-foto",
+        "planograma",
+        "catalogo-promocional-editar",
+      ],
+      { allowIntegration: true },
+    );
     const product = await prisma.product.findFirst({
       where: { id: input.productId, organizationId: context.org.id },
       select: { id: true, thumbnail: true },

@@ -102,7 +102,7 @@ async function avisosDeSolucaoNova(
       tipo: "solucao_nova",
       severidade: "baixa",
       titulo: `Novidade no nerp: ${proxima.nome}`,
-      corpo: `${proxima.descricao} Já está disponível para a sua empresa, em Mais Soluções — é só abrir.`,
+      corpo: `${proxima.descricao} Já está disponível para a sua empresa, no menu lateral — é só abrir.`,
       dados: { solucao: proxima.id, href: proxima.href, desde: proxima.desde },
       dedupeKey: `solucao_nova:${proxima.id}`,
     },

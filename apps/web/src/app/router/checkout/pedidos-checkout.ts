@@ -1,4 +1,5 @@
 import { base } from "@/app/middlewares/base";
+import { requireCatalogCustomer } from "@/features/storefront/server/customer-session";
 import {
   quantidadeComUnidade,
   quantidadeValida,
@@ -35,7 +36,6 @@ export const kitchenCheckout = base
         )
         .min(1),
       domain: z.string().min(1),
-      customerId: z.string().min(1),
       notes: z.string().optional(),
     }),
   )
@@ -45,7 +45,7 @@ export const kitchenCheckout = base
       saleNumber: z.number(),
     }),
   )
-  .handler(async ({ input, errors }) => {
+  .handler(async ({ input, context, errors }) => {
     const organization = await prisma.organization.findUnique({
       where: { subdomain: input.domain },
     });
@@ -65,12 +65,12 @@ export const kitchenCheckout = base
       });
     }
 
-    const customer = await prisma.catalogUser.findUnique({
-      where: { id: input.customerId },
-      include: { customer: true },
-    });
+    const customer = await requireCatalogCustomer(
+      context.headers,
+      organization.id,
+    );
 
-    if (!customer?.customer) {
+    if (!customer.customer) {
       throw errors.NOT_FOUND({ message: "Cliente não encontrado!" });
     }
 

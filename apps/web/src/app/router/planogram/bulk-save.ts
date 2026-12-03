@@ -20,6 +20,7 @@ const fixtureSchema = z.object({
     "GELADEIRA",
     "EXPOSITOR",
     "CLIP_STRIP",
+    "PORTA_PALETE",
   ]),
   name: z.string(),
   order: z.number().int(),
@@ -104,7 +105,7 @@ export const bulkSavePlanogram = base
     const organizationId = context.org.id;
 
     const planogram = await prisma.planogram.findFirst({
-      where: { id: input.planogramId, organizationId },
+      where: { id: input.planogramId, organizationId, purpose: "LOJA" },
       select: { id: true },
     });
     if (!planogram) {

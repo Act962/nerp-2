@@ -9,10 +9,12 @@ import { listOffers } from "./list-offers";
 import { listProducts } from "./list-products";
 import { listPublicCategories } from "./public-categories";
 import { loginCatalog } from "./login";
+import { logoutCatalog } from "./logout";
 import { orbitaConnectionCatalog } from "./orbita-connection";
 import { getProductAndProductsByCategory } from "./product_with_category";
 import { publicSettingsCatalog } from "./public";
 import { signupCatalog } from "./signup";
+import { store3dCatalog } from "./store-3d";
 import { updateSettingsCatalog } from "./update";
 import { updateCustomer } from "./update-customer";
 
@@ -26,6 +28,7 @@ export const catalogSettingsRouter = {
   publicCategories: listPublicCategories,
   listOffers,
   loginCatalog: loginCatalog,
+  logoutCatalog,
   signupCatalog: signupCatalog,
   getUser: getUserCatalog,
   updateCustomer: updateCustomer,
@@ -34,4 +37,5 @@ export const catalogSettingsRouter = {
   updateCategoryAppearance,
   offerCatalogs: listOfferCatalogs,
   orbitaConnection: orbitaConnectionCatalog,
+  store3d: store3dCatalog,
 };
