@@ -1,68 +1,53 @@
-import { PutObjectCommand } from "@aws-sdk/client-s3";
-import { v4 as uuidv4 } from "uuid";
-import { S3 } from "@/lib/s3-client";
+import "server-only";
 
-const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+import { v4 as uuidv4 } from "uuid";
+import { prefixoDaOrg } from "@/features/uploads/server/posse";
+import {
+  baixarImagemPublica,
+  DownloadRecusadoError,
+  EXTENSAO_DA_IMAGEM,
+  TIPOS_DE_IMAGEM,
+} from "@/lib/baixar-imagem-publica";
+import { uploadBufferToR2 } from "@/lib/upload-buffer-to-r2";
+
+const MAX_BYTES = 5 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 10_000;
 
-function extFromContentType(contentType: string): string {
-  const map: Record<string, string> = {
-    "image/jpeg": "jpg",
-    "image/jpg": "jpg",
-    "image/png": "png",
-    "image/webp": "webp",
-    "image/gif": "gif",
-    "image/avif": "avif",
-  };
-  const base = contentType.split(";")[0].trim().toLowerCase();
-  return map[base] ?? "jpg";
-}
-
 /**
- * Faz download de uma URL externa e faz upload direto ao R2.
- * Retorna a S3 key gerada, ou null em caso de qualquer falha (não lança exceção).
+ * Baixa a imagem de uma URL externa (planilha de importação, varredura da web,
+ * Astro) e sobe ao R2. Devolve a chave, ou `null` em qualquer falha — quem
+ * chama decide a mensagem.
  *
- * Limites: 5 MB por imagem, timeout de 10 s, apenas content-type image/*.
+ * A URL vem de fora, e quem busca é o servidor: o download passa pelas travas
+ * de SSRF de `baixar-imagem-publica` (IP público conferido e fixado, cada
+ * redirecionamento conferido). Aceita `http`: catálogo de fornecedor ainda
+ * usa, e a proteção da rede é o IP, não o esquema.
+ *
+ * A chave nasce sob o prefixo da organização — é o que prova a posse em
+ * `/api/s3/delete`; `imports/<uuid>` não era de ninguém.
+ *
+ * Limites: 5 MB, 10 s, JPG/PNG/WebP/GIF/AVIF pelo conteúdo (SVG nunca).
  */
-export async function uploadImageFromUrl(url: string): Promise<string | null> {
+export async function uploadImageFromUrl(
+  url: string,
+  organizationId: string,
+): Promise<string | null> {
   try {
-    if (!url.startsWith("http://") && !url.startsWith("https://")) return null;
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
-    let response: Response;
-    try {
-      response = await fetch(url, { signal: controller.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!response.ok) return null;
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.startsWith("image/")) return null;
-
-    const contentLength = Number(response.headers.get("content-length") ?? "0");
-    if (contentLength > MAX_BYTES) return null;
-
-    const buffer = await response.arrayBuffer();
-    if (buffer.byteLength > MAX_BYTES) return null;
-
-    const ext = extFromContentType(contentType);
-    const key = `imports/${uuidv4()}.${ext}`;
-
-    await S3.send(
-      new PutObjectCommand({
-        Bucket: process.env.NEXT_PUBLIC_S3_BUCKET_NAME_IMAGES,
-        Key: key,
-        Body: Buffer.from(buffer),
-        ContentType: contentType.split(";")[0].trim(),
-      }),
-    );
-
+    const { conteudo, tipo } = await baixarImagemPublica(url, {
+      maximoDeBytes: MAX_BYTES,
+      tempoMaximoMs: FETCH_TIMEOUT_MS,
+      tipos: TIPOS_DE_IMAGEM,
+      permitirHttp: true,
+    });
+    const key = `${prefixoDaOrg(organizationId)}imports/${uuidv4()}.${EXTENSAO_DA_IMAGEM[tipo]}`;
+    await uploadBufferToR2(key, conteudo, tipo);
     return key;
-  } catch {
+  } catch (erro) {
+    // Recusa esperada (link interno, não é imagem, grande demais) é só `null`;
+    // o resto também, mas fica no log para não sumir em silêncio.
+    if (!(erro instanceof DownloadRecusadoError)) {
+      console.error("[produtos] falha ao baixar imagem por URL:", erro);
+    }
     return null;
   }
 }

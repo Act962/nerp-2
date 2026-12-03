@@ -60,7 +60,7 @@ export function construirToolsDeAcaoDeProdutos(ctx: ContextoToolsApp): ToolSet {
 
           const chave =
             chaveDoAnexo(entrada.url, organizationId) ??
-            (await uploadImageFromUrl(entrada.url));
+            (await uploadImageFromUrl(entrada.url, organizationId));
           if (!chave) {
             throw new Error(
               "Não consegui baixar essa imagem. Confira se o endereço abre uma imagem de até 5 MB.",
