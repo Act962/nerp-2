@@ -11,8 +11,8 @@ export default function KitchenDisplayLayout({
     <div className="min-h-screen bg-zinc-950 text-white flex flex-col">
       {children}
       <Image
-        src="/logo-dark.png"
-        alt="Logo"
+        src="/orbita-hub.svg"
+        alt="Órbita"
         width={120}
         height={40}
         priority

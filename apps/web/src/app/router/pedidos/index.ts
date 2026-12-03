@@ -19,6 +19,7 @@ import { reorderKitchenColumns } from "./columns/reorder";
 import { waiterJoinLink } from "./waiter-join-link";
 import { listCatalogOrders } from "./catalog-orders/list";
 import { rejectCatalogOrder } from "./catalog-orders/reject";
+import { tvCatalogOrders } from "./catalog-orders/tv";
 
 export const kitchenRoutes = {
   list: listKitchenOrders,
@@ -38,6 +39,7 @@ export const kitchenRoutes = {
   catalogOrders: {
     list: listCatalogOrders,
     reject: rejectCatalogOrder,
+    tv: tvCatalogOrders,
   },
   columns: {
     list: listKitchenColumns,
