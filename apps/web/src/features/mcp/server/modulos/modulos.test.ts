@@ -21,6 +21,18 @@ vi.mock("@orpc/server", async (original) => ({
   call: chamada,
 }));
 
+// Leituras escopadas que o próprio módulo faz (prévia do reajuste, conferir
+// categoria e fornecedor da empresa) — o resto passa pelas procedures.
+const { banco } = vi.hoisted(() => ({
+  banco: {
+    product: { count: vi.fn(), findMany: vi.fn() },
+    category: { findFirst: vi.fn() },
+    supplier: { findFirst: vi.fn() },
+  },
+}));
+// `auth-prisma.ts` estende o cliente ao carregar.
+vi.mock("@/lib/db", () => ({ default: { ...banco, $extends: () => banco } }));
+
 function agente(
   paginas: AgenteAutenticado["paginas"],
   habilidades: EscopoDoMcp[] = [ESCOPO_MODULOS],
@@ -69,6 +81,10 @@ const BOOK = {
 describe("módulos do MCP", () => {
   beforeEach(() => {
     chamada.mockReset();
+    banco.product.count.mockReset();
+    banco.product.findMany.mockReset();
+    banco.category.findFirst.mockReset();
+    banco.supplier.findFirst.mockReset();
   });
 
   it("dá o Book de PDV a quem abre a página de books", async () => {
@@ -556,5 +572,194 @@ describe("módulos do MCP", () => {
         (data: { dia: string }) => data.dia === "2026-12-25",
       ),
     ).toBe(true);
+  });
+
+  it("Produtos, Estoque e Preços vêm cada um pela própria página", async () => {
+    const nomesDe = async (pagina: string) => {
+      const cliente = await conectar(agente(new Set([pagina])));
+      const { tools } = await cliente.listTools();
+      return tools.map((tool) => tool.name);
+    };
+    const produtos = await nomesDe("produtos");
+    expect(produtos).toContain("criar_produto");
+    expect(produtos).toContain("reajustar_precos");
+    expect(produtos).not.toContain("excluir_produto");
+    expect(produtos).not.toContain("registrar_entrada_de_estoque");
+
+    const estoque = await nomesDe("estoque");
+    expect(estoque).toContain("ajustar_estoque_por_contagem");
+    expect(estoque).toContain("listar_produtos");
+    expect(estoque).not.toContain("criar_produto");
+
+    const precos = await nomesDe("precos");
+    expect(precos).toContain("simular_preco");
+    expect(precos).not.toContain("reajustar_precos");
+    expect(precos).not.toContain("excluir_tabela_de_preco");
+  });
+
+  const PRODUTO = {
+    product: {
+      id: "p-1",
+      name: "Café 500g",
+      unit: "UN",
+      categoryId: "c-1",
+      salePrice: 20,
+      costPrice: 12,
+      minStock: 5,
+      maxStock: null,
+      thumbnail: "org-1/cafe.jpg",
+      isActive: false,
+      isFeatured: true,
+      trackStock: false,
+    },
+    stockMovements: [],
+  };
+
+  it("editar_produto manda o cadastro atual junto, sem reverter os padrões", async () => {
+    chamada
+      .mockResolvedValueOnce(PRODUTO)
+      .mockResolvedValueOnce({ id: "p-1", name: "Café 500g", slug: "cafe" });
+    const cliente = await conectar(agente("todas"));
+    await cliente.callTool({
+      name: "editar_produto",
+      arguments: {
+        id: "p-1",
+        precoDeVenda: 21.9,
+        desconto: { percentual: 10, ate: "2026-12-30" },
+      },
+    });
+    expect(chamada.mock.calls[1][1]).toMatchObject({
+      id: "p-1",
+      salePrice: 21.9,
+      categoryId: "c-1",
+      minStock: 5,
+      thumbnail: "org-1/cafe.jpg",
+      isActive: false,
+      isFeatured: true,
+      trackStock: false,
+      discountPercent: 10,
+      discountStartsAt: null,
+      discountEndsAt: "2026-12-31T02:59:59.999Z",
+    });
+  });
+
+  it("editar_produto recusa categoria de fora da empresa", async () => {
+    chamada.mockResolvedValueOnce(PRODUTO);
+    banco.category.findFirst.mockResolvedValue(null);
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "editar_produto",
+      arguments: { id: "p-1", categoriaId: "de-outra-org" },
+    });
+    expect(resultado.isError).toBe(true);
+    expect(banco.category.findFirst.mock.calls[0][0].where).toEqual({
+      id: "de-outra-org",
+      organizationId: "org-1",
+    });
+    expect(chamada).toHaveBeenCalledTimes(1);
+  });
+
+  it("criar_produto não duplica código de barras", async () => {
+    chamada.mockResolvedValueOnce({
+      product: { id: "p-1", name: "Café 500g" },
+    });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "criar_produto",
+      arguments: {
+        nome: "Café",
+        precoDeVenda: 20,
+        codigoDeBarras: "7890000000001",
+      },
+    });
+    expect(jsonDe(resultado)).toMatchObject({ criado: false, id: "p-1" });
+    expect(chamada).toHaveBeenCalledTimes(1);
+  });
+
+  it("reajustar_precos não grava se a seleção mudou desde a prévia", async () => {
+    banco.product.count.mockResolvedValue(7);
+    banco.product.findMany.mockResolvedValue([]);
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "reajustar_precos",
+      arguments: {
+        todos: true,
+        categorias: ["cafes"],
+        base: "venda",
+        percentual: 5,
+        produtosEsperados: 5,
+      },
+    });
+    expect(resultado.isError).toBe(true);
+    expect(jsonDe(resultado).erro.mensagem).toContain("7 produto");
+    expect(chamada).not.toHaveBeenCalled();
+    expect(banco.product.count.mock.calls[0][0].where).toMatchObject({
+      organizationId: "org-1",
+      category: { slug: { in: ["cafes"] } },
+    });
+  });
+
+  it("prever_reajuste_de_preco mostra antes e depois sem gravar", async () => {
+    banco.product.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    banco.product.findMany.mockResolvedValue([
+      { id: "p-1", name: "Café", salePrice: 20, costPrice: 12 },
+    ]);
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "prever_reajuste_de_preco",
+      arguments: {
+        produtoIds: ["p-1", "p-2", "p-3"],
+        base: "custo",
+        percentual: 50,
+      },
+    });
+    expect(jsonDe(resultado)).toEqual({
+      produtos: 2,
+      semCusto: 1,
+      exemplos: [{ nome: "Café", antes: 20, depois: 18 }],
+    });
+    expect(chamada).not.toHaveBeenCalled();
+  });
+
+  it("ajustar_estoque_por_contagem manda a contagem, não a diferença", async () => {
+    chamada.mockResolvedValueOnce({
+      movimentId: "mv-1",
+      previousStock: 10,
+      newStock: 7,
+      difference: -3,
+    });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "ajustar_estoque_por_contagem",
+      arguments: { produtoId: "p-1", quantidadeContada: 7 },
+    });
+    expect(chamada.mock.calls[0][1]).toEqual({
+      productId: "p-1",
+      countedQuantity: 7,
+      description: undefined,
+    });
+    expect(jsonDe(resultado)).toMatchObject({ saldoDepois: 7, diferenca: -3 });
+  });
+
+  it("desconto da categoria vale até o fim do dia no fuso da empresa", async () => {
+    chamada.mockResolvedValueOnce({ id: "d-1" });
+    const cliente = await conectar(agente("todas"));
+    await cliente.callTool({
+      name: "definir_desconto_da_categoria",
+      arguments: {
+        tabelaId: "t-1",
+        categoriaId: "c-1",
+        percentual: 15,
+        de: "2026-12-01",
+        ate: "2026-12-24",
+      },
+    });
+    expect(chamada.mock.calls[0][1]).toEqual({
+      priceListId: "t-1",
+      categoryId: "c-1",
+      percentDiscount: 15,
+      startsAt: "2026-12-01T03:00:00.000Z",
+      endsAt: "2026-12-25T02:59:59.999Z",
+    });
   });
 });

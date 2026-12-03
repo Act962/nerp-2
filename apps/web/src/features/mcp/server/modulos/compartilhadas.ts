@@ -278,7 +278,7 @@ export const pedirLinkDeEnvio = ferramenta({
   nome: "pedir_link_de_envio",
   titulo: "Link para enviar uma imagem",
   descricao:
-    "Só para agentes que rodam no computador da pessoa e conseguem fazer um PUT HTTP (Claude Code, Codex, Cursor). Devolve um link assinado (10 minutos): envie o arquivo com PUT e o cabeçalho Content-Type indicado, e depois passe a `chave` para a ferramenta que recebe a imagem (colocar_foto_na_pagina, definir_imagem_do_fornecedor, enviar_foto_de_pdv). No ChatGPT ou no claude.ai, NÃO use isto: passe o link ou o arquivo direto nessas ferramentas.",
+    "Só para agentes que rodam no computador da pessoa e conseguem fazer um PUT HTTP (Claude Code, Codex, Cursor). Devolve um link assinado (10 minutos): envie o arquivo com PUT e o cabeçalho Content-Type indicado, e depois passe a `chave` para a ferramenta que recebe a imagem (colocar_foto_na_pagina, definir_imagem_do_fornecedor, definir_foto_do_produto, enviar_foto_de_pdv). No ChatGPT ou no claude.ai, NÃO use isto: passe o link ou o arquivo direto nessas ferramentas.",
   tipo: "escrita",
   entrada: {
     tipo: z.enum(TIPOS_DE_IMAGEM).describe("Tipo do arquivo."),

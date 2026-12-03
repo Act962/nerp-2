@@ -2,10 +2,10 @@
 
 > Abrir o NERP para agentes de IA por um servidor MCP com OAuth, configurado
 > numa aba "Agentes de IA" em Configurações: Book de PDV, Fornecedores, Lojas
-> e Mapas, Calendário de Ações e a operação de campo (Promotores, App
-> Promotor, Mapa de Campo).
+> e Mapas, Calendário de Ações, a operação de campo (Promotores, App
+> Promotor, Mapa de Campo) e o varejo (Produtos, Estoque, Tabelas de preço).
 > Feature: `apps/web/src/features/mcp` + `apps/web/src/app/router/mcp` + `apps/web/src/app/api/mcp` + `/configuracoes`
-> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores, Promotor, Lojas e Mapas, Calendário)
+> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores, Promotor, Lojas e Mapas, Calendário, Produtos)
 > Status: 🟡 Em andamento
 
 ---
@@ -85,6 +85,28 @@ adaptado a Prisma + oRPC + organizações.
   para o agente sugerir campanha. Os auxiliares de fuso (`DIA`, `HORA`,
   `instanteNoFuso`, `noFuso`) passaram para `compartilhadas.ts`, e o Mapa de
   Campo usa os mesmos.
+- **Produtos em três módulos, cada um pela página que já o libera** (escolha
+  do dev, 2026-12-03): Produtos (`produtos`: cadastro, foto, categorias,
+  reajuste em massa, ativar/desativar), Estoque (`estoque`: movimentações,
+  entrada, saída, ajuste por contagem) e Tabelas de preço (`precos`: tabelas,
+  preço por produto e quantidade, desconto por categoria, simulação do preço do
+  PDV). `listar_produtos`, `achar_produto_por_codigo` e `listar_categorias`
+  servem a mais de um e são registradas uma vez.
+- **Sem excluir produto, categoria nem tabela** (escolha do dev): o agente
+  desativa. Tirar uma regra de DENTRO da tabela (preço de produto, desconto de
+  categoria) é edição comum e o agente faz.
+- **Reajuste em massa com prévia** (escolha do dev): `prever_reajuste_de_preco`
+  não grava; `reajustar_precos` exige `produtosEsperados` igual ao da prévia e
+  recusa se a seleção mudou no meio. A prévia lê o Prisma direto, escopada pela
+  org e com o mesmo `whereDaSelecao` da procedure.
+- **`editar_produto` lê e manda o cadastro inteiro** — `products.update` tem
+  defaults (ativo, destaque, controla estoque, estoque mínimo) e recalcula a
+  foto principal: mandar só o campo novo reativaria um produto inativo e
+  apagaria a foto. Mesmo motivo do `editar_acao` do calendário. Estoque não
+  muda por ele: só pelas ferramentas do Estoque, que deixam movimento.
+- **Categoria e fornecedor conferidos pela org no agente** — `products.create`
+  e `products.update` gravam `categoryId`/`supplierId` sem conferir a empresa;
+  o módulo confere antes. A procedure continua sem essa trava (ver pendência).
 
 ---
 
@@ -150,6 +172,30 @@ adaptado a Prisma + oRPC + organizações.
   `criar_acao`, `editar_acao`, `remarcar_acao` (mantém o horário local),
   `mudar_status_da_acao`, `definir_checklist_da_acao`,
   `marcar_item_do_checklist`, `progresso_do_checklist`, `criar_anotacao`.
+- [x] **Módulo Produtos** — `painel_dos_produtos`, `listar_produtos`,
+  `achar_produto_por_codigo`, `abrir_produto`, `criar_produto` (não duplica
+  código de barras nem SKU), `editar_produto` (inclui desconto com vigência e
+  fiscal), `definir_foto_do_produto`, `prever_reajuste_de_preco`,
+  `reajustar_precos`, `ativar_ou_desativar_produtos`, `listar_categorias`,
+  `criar_categoria`, `editar_categoria`.
+- [x] **Módulo Estoque** — `movimentos_de_estoque`,
+  `registrar_entrada_de_estoque`, `registrar_saida_de_estoque`,
+  `ajustar_estoque_por_contagem`.
+- [x] **Módulo Tabelas de preço** — `listar_tabelas_de_preco`,
+  `criar_tabela_de_preco`, `editar_tabela_de_preco`, `precos_da_tabela`,
+  `definir_preco_na_tabela`, `remover_preco_da_tabela`,
+  `descontos_por_categoria`, `definir_desconto_da_categoria`,
+  `remover_desconto_da_categoria`, `simular_preco`.
+- [x] **IDOR em `products.delete` e `categories.delete`** — nenhuma das duas
+  tinha `requireOrgMiddleware`; apagavam por id sem conferir a empresa (a de
+  categoria procurava um PRODUTO com o id, sem `await`). Agora
+  `findFirst({ id, organizationId })` antes de apagar.
+- [ ] **`products.create`/`update` sem conferir categoria e fornecedor** — um id
+  de outra org entra na FK. O agente já confere; a tela não.
+- [ ] **`stock.list`** — o filtro de data aplica em `createdBy.createdAt` (a
+  data de criação do USUÁRIO, não do movimento), `name` é ignorado, `offset`
+  padrão 0 vira `skip` negativo e há um `console.log(input)`. O agente só usa
+  produto + página, que funcionam.
 - [ ] **Foto de PDV via IA ponta a ponta** — a regra (origem, fila, recusa de
   aprovação) foi verificada contra a procedure real; a gravação da imagem no
   R2 só em homologação, como o resto.
@@ -169,7 +215,7 @@ adaptado a Prisma + oRPC + organizações.
 4. Aba Agentes de IA.
 5. Ferramentas do Book de PDV; depois, módulo a módulo (feitos: Fornecedores,
    Lojas e Mapas, Calendário de Ações, Promotores, App Promotor, Mapa de
-   Campo).
+   Campo, Produtos, Estoque, Tabelas de preço).
 
 ---
 

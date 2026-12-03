@@ -11,7 +11,10 @@ import { registrarMapeamento } from "./habilidades/mapeamento";
 import { MODULO_BOOKS } from "./modulos/books";
 import { MODULO_CALENDARIO } from "./modulos/calendario";
 import { MODULO_FORNECEDORES } from "./modulos/fornecedores";
+import { MODULO_ESTOQUE } from "./modulos/estoque";
 import { MODULO_LOJAS } from "./modulos/lojas";
+import { MODULO_PRECOS } from "./modulos/precos";
+import { MODULO_PRODUTOS } from "./modulos/produtos";
 import {
   MODULO_APP_PROMOTOR,
   MODULO_MAPA_DE_CAMPO,
@@ -39,6 +42,9 @@ const MODULOS: readonly ModuloDoMcp[] = [
   MODULO_PROMOTORES,
   MODULO_APP_PROMOTOR,
   MODULO_MAPA_DE_CAMPO,
+  MODULO_PRODUTOS,
+  MODULO_ESTOQUE,
+  MODULO_PRECOS,
 ];
 
 const INSTRUCOES_GERAIS = `Você está conectado ao NERP, ERP de varejo e trade marketing (pt-BR), em nome de uma pessoa e numa empresa dela. Você só vê e faz o que ela pode fazer na tela.
@@ -85,7 +91,7 @@ export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
     trechos.push(INSTRUCOES + (importa ? INSTRUCOES_DA_IMPORTACAO : ""));
   if (modulos.length === 0 && !mapeia) {
     trechos.push(
-      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Calendário de Ações, Vínculos de Promotores, App Promotor, Mapa de Campo).",
+      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Calendário de Ações, Vínculos de Promotores, App Promotor, Mapa de Campo, Produtos, Estoque, Tabelas de preço).",
     );
   }
 
