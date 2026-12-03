@@ -806,12 +806,34 @@ describe("módulos do MCP", () => {
       arguments: { ...argumentos, impressao: previa.impressao },
     });
     expect(resultado.isError).toBe(true);
-    expect(jsonDe(resultado).erro.mensagem).toContain("mudou");
+    expect(jsonDe(resultado).erro.mensagem).toContain(
+      "não confere com a prévia",
+    );
     expect(chamada).not.toHaveBeenCalled();
     expect(banco.product.findMany.mock.calls[0][0].where).toMatchObject({
       organizationId: "org-1",
       category: { slug: { in: ["cafes"] } },
     });
+  });
+
+  it("reajustar_precos não grava com percentual diferente do da prévia", async () => {
+    banco.product.findMany.mockResolvedValue([
+      { id: "p-1", name: "Café", salePrice: 10, costPrice: 5 },
+    ]);
+    const argumentos = { produtoIds: ["p-1"], base: "venda", percentual: 5 };
+    const cliente = await conectar(agente("todas"));
+    const previa = jsonDe(
+      await cliente.callTool({
+        name: "prever_reajuste_de_preco",
+        arguments: argumentos,
+      }),
+    );
+    const resultado = await cliente.callTool({
+      name: "reajustar_precos",
+      arguments: { ...argumentos, percentual: 50, impressao: previa.impressao },
+    });
+    expect(resultado.isError).toBe(true);
+    expect(chamada).not.toHaveBeenCalled();
   });
 
   it("reajustar_precos grava nos ids conferidos na prévia", async () => {

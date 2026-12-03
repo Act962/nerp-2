@@ -656,10 +656,12 @@ async function previaDoReajuste(
     ids,
     produtos: ids.length,
     semCusto,
-    // Impressão de QUAIS produtos entram, não só de quantos: o reajuste confere
-    // que é a mesma seleção que a pessoa viu.
+    // Impressão de QUAIS produtos entram e de QUANTO mudam: o reajuste confere
+    // que é a mesma seleção e o mesmo percentual que a pessoa viu na prévia.
     impressao: createHash("sha256")
-      .update([...ids].sort().join(","))
+      .update(
+        `${entrada.base}|${entrada.percentual}|${[...ids].sort().join(",")}`,
+      )
       .digest("hex")
       .slice(0, 16),
     exemplos: alvos.slice(0, 5).map((produto) => ({
@@ -692,7 +694,7 @@ const reajustarPrecos = ferramenta({
   nome: "reajustar_precos",
   titulo: "Reajustar preços em massa",
   descricao:
-    'Aplica o reajuste de preço de venda em vários produtos de uma vez. Só depois de prever_reajuste_de_preco e do "sim" do usuário, com os MESMOS parâmetros. `impressao` é a da prévia: se a seleção mudou desde então (produto entrou ou saiu), nada é gravado.',
+    'Aplica o reajuste de preço de venda em vários produtos de uma vez. Só depois de prever_reajuste_de_preco e do "sim" do usuário, com os MESMOS parâmetros. `impressao` é a da prévia: se a seleção mudou desde então (produto entrou ou saiu) ou a base ou o percentual não são os da prévia, nada é gravado.',
   tipo: "escrita",
   entrada: {
     ...REAJUSTE,
@@ -702,13 +704,16 @@ const reajustarPrecos = ferramenta({
       .describe("A `impressao` devolvida pela prévia."),
   },
   executar: async (entrada, agente) => {
-    const { ids, produtos, semCusto, impressao } = await previaDoReajuste(
+    const { ids, semCusto, impressao } = await previaDoReajuste(
       entrada,
       agente,
     );
     if (impressao !== entrada.impressao) {
       throw new ORPCError("BAD_REQUEST", {
-        message: `A seleção mudou desde a prévia (agora são ${produtos} produto(s)). Refaça a prévia e confirme de novo.`,
+        // A impressão não diz o que mudou: outros produtos, outra base ou
+        // outro percentual dão o mesmo resultado.
+        message:
+          "Este reajuste não confere com a prévia: os produtos selecionados mudaram desde então, ou a base ou o percentual não são os da prévia. Nada foi gravado. Refaça a prévia, mostre ao usuário e confirme de novo.",
       });
     }
     if (ids.length === 0) return { reajustados: 0, semCusto };
