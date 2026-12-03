@@ -23,22 +23,56 @@ export type CredencialDoAgente =
   | { tipo: "conexao"; clientId: string }
   | { tipo: "chave"; tokenId: string };
 
+type Paginas = ReadonlySet<string> | "todas";
+
+export interface EmpresaDoAgente {
+  org: Organization;
+  /**
+   * Páginas do NERP que o membro abre nesta empresa — decide quais módulos do
+   * MCP ele ganha nela. `"todas"` para owner/admin, como no resto do app.
+   */
+  paginas: Paginas;
+}
+
+/**
+ * Quem chamou o MCP. Uma conexão OAuth vale para TODAS as empresas da pessoa
+ * (cada ferramenta diz em qual age); uma chave de acesso é criada dentro de
+ * uma empresa e só vale nela.
+ */
+export interface AgenteConectado {
+  usuario: User;
+  credencial: CredencialDoAgente;
+  /** Escopos que a credencial concede e que o usuário AINDA pode exercer. */
+  habilidades: EscopoDoMcp[];
+  empresas: EmpresaDoAgente[];
+}
+
+/** O agente dentro de UMA empresa: é o que cada ferramenta recebe. */
 export interface AgenteAutenticado {
   organizationId: string;
   org: Organization;
   usuario: User;
   credencial: CredencialDoAgente;
-  /** Escopos que a credencial concede e que o usuário AINDA pode exercer. */
   habilidades: EscopoDoMcp[];
-  /**
-   * Páginas do NERP que o membro abre — decide quais módulos do MCP ele
-   * ganha. `"todas"` para owner/admin, como no resto do app.
-   */
-  paginas: ReadonlySet<string> | "todas";
+  paginas: Paginas;
+}
+
+export function naEmpresa(
+  agente: AgenteConectado,
+  empresa: EmpresaDoAgente,
+): AgenteAutenticado {
+  return {
+    organizationId: empresa.org.id,
+    org: empresa.org,
+    usuario: agente.usuario,
+    credencial: agente.credencial,
+    habilidades: agente.habilidades,
+    paginas: empresa.paginas,
+  };
 }
 
 export type Autenticacao =
-  | { ok: true; agente: AgenteAutenticado }
+  | { ok: true; agente: AgenteConectado }
   | { ok: false; status: 401 | 403; motivo: string; tokenInvalido: boolean };
 
 const ORIGEM = (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(
@@ -94,20 +128,27 @@ async function verificarJwt(token: string) {
   }
 }
 
+function paginasDoPapel(role: string, permissions: string[]): Paginas {
+  return hasFullAccess(role) ? "todas" : new Set(permissions);
+}
+
 async function paginasDoMembro(
   organizationId: string,
   userId: string,
-): Promise<AgenteAutenticado["paginas"] | null> {
+): Promise<Paginas | null> {
   const membro = await prisma.member.findFirst({
     where: { organizationId, userId },
     select: { role: true, permissions: true },
   });
   if (!membro) return null;
-  return hasFullAccess(membro.role) ? "todas" : new Set(membro.permissions);
+  return paginasDoPapel(membro.role, membro.permissions);
 }
 
-/** Carimba o "último uso" da conexão no máximo uma vez por minuto. */
-async function carimbarUso(
+/**
+ * Carimba o "último uso" da conexão na empresa em que ela agiu, no máximo uma
+ * vez por minuto.
+ */
+export async function carimbarUso(
   userId: string,
   clientId: string,
   organizationId: string,
@@ -136,8 +177,7 @@ async function porConexao(token: string): Promise<Autenticacao> {
       : typeof claims?.azp === "string"
         ? claims.azp
         : null;
-  const organizationId = typeof claims?.org === "string" ? claims.org : null;
-  if (!userId || !clientId || !organizationId) {
+  if (!userId || !clientId) {
     return {
       ok: false,
       status: 401,
@@ -148,16 +188,19 @@ async function porConexao(token: string): Promise<Autenticacao> {
 
   // JWT não se revoga: "Desconectar" apaga o consentimento, e é ele que se
   // confere aqui a cada chamada.
-  const [consentimento, usuario, org, paginas] = await Promise.all([
-    prisma.oauthConsent.findFirst({
-      where: { userId, clientId, referenceId: organizationId },
-      select: { id: true },
+  const [consentimentos, usuario, membros] = await Promise.all([
+    prisma.oauthConsent.findMany({
+      where: { userId, clientId },
+      select: { referenceId: true },
     }),
     prisma.user.findUnique({ where: { id: userId } }),
-    prisma.organization.findUnique({ where: { id: organizationId } }),
-    paginasDoMembro(organizationId, userId),
+    prisma.member.findMany({
+      where: { userId },
+      orderBy: { createdAt: "asc" },
+      select: { role: true, permissions: true, organization: true },
+    }),
   ]);
-  if (!consentimento || !usuario || !org) {
+  if (consentimentos.length === 0 || !usuario) {
     return {
       ok: false,
       status: 401,
@@ -165,25 +208,36 @@ async function porConexao(token: string): Promise<Autenticacao> {
       tokenInvalido: true,
     };
   }
-  if (!paginas) {
+
+  // Consentimento sem empresa = todas as da pessoa, hoje e as que vierem.
+  // Conexões antigas, feitas quando se escolhia UMA empresa, continuam
+  // presas a ela: a pessoa não consentiu com as outras.
+  const todas = consentimentos.some((c) => !c.referenceId);
+  const permitidas = new Set(
+    consentimentos.flatMap((c) => (c.referenceId ? [c.referenceId] : [])),
+  );
+  const empresas = membros
+    .filter((membro) => todas || permitidas.has(membro.organization.id))
+    .map((membro) => ({
+      org: membro.organization,
+      paginas: paginasDoPapel(membro.role, membro.permissions),
+    }));
+  if (empresas.length === 0) {
     return {
       ok: false,
       status: 403,
-      motivo: "Você não faz mais parte desta empresa no NERP.",
+      motivo: "Você não faz parte de nenhuma empresa no NERP.",
       tokenInvalido: false,
     };
   }
-  void carimbarUso(userId, clientId, organizationId).catch(() => {});
 
   return {
     ok: true,
     agente: {
-      organizationId,
-      org,
       usuario,
       credencial: { tipo: "conexao", clientId },
       habilidades: [ESCOPO_MODULOS],
-      paginas,
+      empresas,
     },
   };
 }
@@ -241,12 +295,10 @@ async function porChave(request: Request): Promise<Autenticacao> {
   return {
     ok: true,
     agente: {
-      organizationId: principal.org.id,
-      org: principal.org,
       usuario: principal.user,
       credencial: { tipo: "chave", tokenId: principal.device.id },
       habilidades,
-      paginas,
+      empresas: [{ org: principal.org, paginas }],
     },
   };
 }
@@ -274,7 +326,7 @@ export async function autenticarAgente(
 }
 
 export function podeAbrirPagina(
-  agente: AgenteAutenticado,
+  agente: Pick<AgenteAutenticado, "paginas">,
   pagina: string,
 ): boolean {
   return agente.paginas === "todas" || agente.paginas.has(pagina);

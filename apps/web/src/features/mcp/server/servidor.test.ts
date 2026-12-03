@@ -15,7 +15,7 @@ import {
   ESCOPO_MAPEAMENTO,
   type EscopoDoMcp,
 } from "../escopos";
-import type { AgenteAutenticado } from "./autenticar";
+import type { AgenteConectado } from "./autenticar";
 import { criarServidorMcp } from "./servidor";
 
 // Banco falso no lugar do Oracle: o teste exercita o protocolo MCP de ponta a
@@ -86,14 +86,14 @@ vi.mock("@/features/mapeamento-banco/server/compor", () => ({
   dependenciasDaOrg: async () => deps,
 }));
 
-function agente(habilidades: EscopoDoMcp[]): AgenteAutenticado {
+function agente(habilidades: EscopoDoMcp[]): AgenteConectado {
   return {
-    organizationId: "org-1",
-    org: { id: "org-1", name: "Org" } as Organization,
     usuario: { id: "u-1", email: "dev@nasaerp.com", name: "Dev" } as User,
     credencial: { tipo: "chave", tokenId: "t-1" },
     habilidades,
-    paginas: "todas",
+    empresas: [
+      { org: { id: "org-1", name: "Org" } as Organization, paginas: "todas" },
+    ],
   };
 }
 

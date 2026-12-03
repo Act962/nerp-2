@@ -30,17 +30,30 @@ adaptado a Prisma + oRPC + organizações.
 - **Better Auth 1.4 → 1.7** — o servidor OAuth vem dos plugins oficiais
   (`jwt`, `@better-auth/mcp` sobre `@better-auth/oauth-provider`), como no
   quizio. Escolha do dev (2026-12-03), em vez do plugin `mcp` embutido no 1.4.
-- **A conexão é presa a UMA organização, escolhida na tela de permitir** — o
-  token OAuth só diz quem é o usuário; num ERP multi-empresa o agente não pode
-  "seguir" a org ativa da tela (trocar de empresa mudaria onde ele grava, sem
-  aviso). Para outra empresa, conecta de novo. Tabela própria
-  `AgentConnection (userId, clientId) → organizationId, lastUsedAt`.
+- **A conexão vale para TODAS as empresas da pessoa** (dev, 2026-12-03;
+  substitui "uma empresa por conexão, escolhida numa tela"). Não há "empresa
+  atual": o MCP não tem sessão, e seguir a org ativa da tela mudaria onde o
+  agente grava sem aviso. Por isso, quando a pessoa está em mais de uma
+  empresa, toda ferramenta ganha o campo obrigatório `empresa` (id ou nome,
+  como em `conta_conectada`), e o agente pergunta quando ela não disse. A
+  permissão é a da pessoa EM CADA empresa: a ferramenta aparece se algum
+  módulo que a traz está liberado em alguma empresa, e a chamada é recusada
+  (`FORBIDDEN`) na empresa em que não está. O consentimento fica sem
+  `referenceId`; os antigos, presos a uma empresa, continuam valendo só nela
+  (o Better Auth pede para permitir de novo, e aí vira de todas). Chave de
+  acesso continua de uma empresa só — é criada dentro dela —, e é a única que
+  mapeia/importa o banco do ERP.
+  A tela antiga de escolher empresa voltava para si mesma em produção — o
+  `/oauth2/continue` reavalia o `shouldRedirect` com a sessão do pedido, e a
+  org recém-ativada (provavelmente) não chegava nela. Saiu junto com o modelo.
 - **Dois jeitos de entrar, um só agente** — token OAuth (JWT, audiência
   `<BETTER_AUTH_URL>/api/mcp`) ou chave de acesso (as do `Device` que já
-  existem). Os dois viram o mesmo `AgenteAutenticado { usuario, org, ... }`.
+  existem). Os dois viram o mesmo `AgenteConectado { usuario, empresas, ... }`;
+  cada ferramenta recebe o `AgenteAutenticado` da empresa escolhida.
 - **Revogar de verdade** — JWT não se revoga; a cada chamada o MCP confere que
-  a `AgentConnection` ainda existe e que a pessoa ainda é membro da org.
-  "Desconectar" apaga a conexão, o consentimento e os tokens daquele cliente.
+  o consentimento ainda existe e relê as empresas e permissões da pessoa.
+  "Desconectar" apaga o consentimento e os tokens daquele cliente, em todas as
+  empresas.
 - **Permissão = a da tela** — cada módulo do MCP tem a chave de página dele
   (`books` para o Book de PDV). O agente só ganha as ferramentas dos módulos
   que o membro pode abrir (`PAGE_PERMISSIONS`; owner/admin passam). Nada de

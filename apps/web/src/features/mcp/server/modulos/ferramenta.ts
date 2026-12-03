@@ -5,9 +5,15 @@ import type {
   ToolAnnotations,
 } from "@modelcontextprotocol/sdk/types.js";
 import { ORPCError } from "@orpc/server";
-import type { z } from "zod";
+import { z } from "zod";
 import type { BaseContext } from "@/app/middlewares/base";
-import type { AgenteAutenticado } from "../autenticar";
+import {
+  type AgenteAutenticado,
+  type AgenteConectado,
+  carimbarUso,
+  type EmpresaDoAgente,
+  naEmpresa,
+} from "../autenticar";
 
 // Como um módulo do NERP vira ferramentas do MCP. Cada ferramenta é uma
 // procedure oRPC chamada com o contexto do agente (`isAgente`): o filtro por
@@ -113,48 +119,123 @@ function falha(codigo: string, mensagem: string): CallToolResult {
   };
 }
 
+function semAcento(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Quem está em mais de uma empresa diz, em CADA chamada, em qual o agente age.
+ * Sem sessão não há "empresa atual" para lembrar — e não ter uma é de
+ * propósito: o agente nunca grava numa empresa que a pessoa não nomeou.
+ */
+const CAMPO_EMPRESA = z
+  .string()
+  .min(1)
+  .describe(
+    "Em qual empresa do NERP agir: o id ou o nome, como aparecem em conta_conectada. Se a pessoa não disse, pergunte.",
+  );
+
+type EmpresaEscolhida =
+  | { ok: true; empresa: EmpresaDoAgente }
+  | { ok: false; resposta: CallToolResult };
+
+function escolherEmpresa(
+  agente: AgenteConectado,
+  liberadaEm: EmpresaDoAgente[],
+  pedida: unknown,
+): EmpresaEscolhida {
+  if (agente.empresas.length === 1) return { ok: true, empresa: liberadaEm[0] };
+
+  const nome = typeof pedida === "string" ? pedida.trim() : "";
+  const alvo =
+    agente.empresas.find((empresa) => empresa.org.id === nome) ??
+    agente.empresas.find(
+      (empresa) => semAcento(empresa.org.name) === semAcento(nome),
+    );
+  if (!alvo) {
+    const opcoes = agente.empresas
+      .map((empresa) => `${empresa.org.name} (${empresa.org.id})`)
+      .join(", ");
+    return {
+      ok: false,
+      resposta: falha(
+        "EMPRESA_NAO_ENCONTRADA",
+        `Empresa "${nome}" não encontrada. As empresas desta pessoa: ${opcoes}.`,
+      ),
+    };
+  }
+  if (!liberadaEm.includes(alvo)) {
+    return {
+      ok: false,
+      resposta: falha(
+        "FORBIDDEN",
+        `Em ${alvo.org.name}, esta pessoa não tem acesso ao módulo desta ferramenta. Um administrador dessa empresa pode liberar.`,
+      ),
+    };
+  }
+  return { ok: true, empresa: alvo };
+}
+
 /**
  * Erro vira resposta da ferramenta (`isError`), não exceção: o agente lê o
  * motivo e corrige o pedido, em vez de a conversa quebrar. Erro tipado da
  * procedure leva a mensagem dela (já em português, para a pessoa); o resto vira
  * genérico — detalhe interno não vaza para o agente.
  *
- * `registradas` é dividido entre os módulos: uma ferramenta compartilhada
- * (ex.: a fila de aprovação, no Book e em Promotores) entra uma vez só — o SDK
- * recusa nome repetido.
+ * `liberadaEm` são as empresas em que a pessoa abre algum módulo que traz esta
+ * ferramenta; a escolhida na chamada tem de ser uma delas.
  */
-export function registrarModulo(
+export function registrarFerramenta(
   servidor: McpServer,
-  modulo: ModuloDoMcp,
-  agente: AgenteAutenticado,
-  registradas: Set<string>,
+  definicao: Ferramenta<z.ZodRawShape>,
+  agente: AgenteConectado,
+  liberadaEm: EmpresaDoAgente[],
 ): void {
-  for (const definicao of modulo.ferramentas) {
-    if (registradas.has(definicao.nome)) continue;
-    registradas.add(definicao.nome);
-    servidor.registerTool(
-      definicao.nome,
-      {
-        title: definicao.titulo,
-        description: definicao.descricao,
-        inputSchema: definicao.entrada,
-        annotations: ANOTACOES[definicao.tipo as TipoDeFerramenta],
-        ...(definicao.meta ? { _meta: definicao.meta } : {}),
-      },
-      async (entrada: Record<string, unknown>) => {
-        try {
-          return sucesso(await definicao.executar(entrada, agente));
-        } catch (erro) {
-          if (erro instanceof ORPCError) {
-            return falha(String(erro.code), erro.message);
-          }
-          console.error(`[mcp] ${definicao.nome} falhou:`, erro);
-          return falha(
-            "INTERNO",
-            "Algo deu errado no NERP ao executar esta ferramenta. Tente de novo; se insistir, avise o suporte.",
-          );
+  const variasEmpresas = agente.empresas.length > 1;
+  servidor.registerTool(
+    definicao.nome,
+    {
+      title: definicao.titulo,
+      description: definicao.descricao,
+      inputSchema: variasEmpresas
+        ? { empresa: CAMPO_EMPRESA, ...definicao.entrada }
+        : definicao.entrada,
+      annotations: ANOTACOES[definicao.tipo as TipoDeFerramenta],
+      ...(definicao.meta ? { _meta: definicao.meta } : {}),
+    },
+    async (entrada: Record<string, unknown>) => {
+      const { empresa: pedida, ...resto } = entrada;
+      const escolha = escolherEmpresa(agente, liberadaEm, pedida);
+      if (!escolha.ok) return escolha.resposta;
+      const naEscolhida: AgenteAutenticado = naEmpresa(agente, escolha.empresa);
+      if (agente.credencial.tipo === "conexao") {
+        void carimbarUso(
+          agente.usuario.id,
+          agente.credencial.clientId,
+          escolha.empresa.org.id,
+        ).catch(() => {});
+      }
+      try {
+        return sucesso(
+          await definicao.executar(
+            variasEmpresas ? resto : entrada,
+            naEscolhida,
+          ),
+        );
+      } catch (erro) {
+        if (erro instanceof ORPCError) {
+          return falha(String(erro.code), erro.message);
         }
-      },
-    );
-  }
+        console.error(`[mcp] ${definicao.nome} falhou:`, erro);
+        return falha(
+          "INTERNO",
+          "Algo deu errado no NERP ao executar esta ferramenta. Tente de novo; se insistir, avise o suporte.",
+        );
+      }
+    },
+  );
 }

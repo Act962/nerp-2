@@ -22,7 +22,7 @@ import { useResumoDaConexao } from "../hooks/use-agentes";
 // POST de consentimento. Permitir ou cancelar devolve a pessoa ao agente.
 
 const PODE = [
-  "Ler e alterar dados do NERP nos módulos que você já pode abrir nesta empresa",
+  "Ler e alterar dados do NERP nos módulos que você já pode abrir em cada empresa",
   "Agir em seu nome: o que ele fizer fica registrado como feito por você",
 ];
 
@@ -83,15 +83,28 @@ export function ConsentimentoDoAgente() {
           {data.agente.nome} quer acessar o NERP
         </CardTitle>
         <CardDescription>
-          Confira a empresa e o que ele vai poder fazer antes de permitir.
+          Confira as empresas e o que ele vai poder fazer antes de permitir.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex items-center gap-3 rounded-lg border p-3">
-          <Building2Icon className="size-5 shrink-0 text-muted-foreground" />
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Empresa</p>
-            <p className="truncate font-medium">{data.empresa.nome}</p>
+        <div className="flex items-start gap-3 rounded-lg border p-3">
+          <Building2Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="text-xs text-muted-foreground">
+              {data.empresas.length === 1
+                ? "Empresa"
+                : `Todas as suas ${data.empresas.length} empresas`}
+            </p>
+            {data.empresas.map((empresa) => (
+              <p key={empresa.id} className="truncate font-medium">
+                {empresa.nome}
+              </p>
+            ))}
+            {data.empresas.length > 1 && (
+              <p className="text-xs text-muted-foreground">
+                O agente pergunta em qual empresa agir quando você não disser.
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-col gap-2">
