@@ -19,7 +19,6 @@ import { listMyPromotorPhotos } from "@/app/router/promotor/my-photos";
 import { listMyStores } from "@/app/router/promotor/my-stores";
 import { getPromotorProfile } from "@/app/router/promotor/profile";
 import { setMemberLinks } from "@/app/router/promotor/set-member-links";
-import { listStore } from "@/app/router/store/list";
 import { constructUrl } from "@/hooks/use-construct-url";
 import prisma from "@/lib/db";
 import type { TradeRoleValue } from "@/lib/permissions";
@@ -30,6 +29,7 @@ import {
   exigirUmaFonte,
   FONTE_DA_IMAGEM,
   fotosParaAprovar,
+  listarLojas,
   META_DO_ARQUIVO,
   mesEmUtc,
   pedirLinkDeEnvio,
@@ -274,45 +274,6 @@ const definirCargo = ferramenta({
       { context: contextoDoAgente(agente) },
     );
     return { membroId, cargo };
-  },
-});
-
-const listarLojas = ferramenta({
-  nome: "listar_lojas",
-  titulo: "Listar lojas",
-  descricao:
-    "Lojas (clientes/PDVs) da empresa: nome, código, cidade, gerente, se está ativa e quantas fotos de PDV tem. Busca por nome ou código. Paginado. Use para achar o id de uma loja.",
-  tipo: "leitura",
-  entrada: {
-    busca: z.string().optional(),
-    pagina: z.number().int().min(1).default(1),
-    porPagina: z.number().int().min(1).max(100).default(50),
-  },
-  executar: async (entrada, agente) => {
-    const lista = await call(
-      listStore,
-      {
-        search: entrada.busca,
-        page: entrada.pagina,
-        pageSize: entrada.porPagina,
-      },
-      { context: contextoDoAgente(agente) },
-    );
-    return {
-      total: lista.totalCount,
-      pagina: lista.page,
-      paginas: lista.totalPages,
-      lojas: lista.stores.map((loja) => ({
-        id: loja.id,
-        nome: loja.name,
-        codigo: loja.code,
-        cidade: loja.city,
-        uf: loja.state,
-        gerente: loja.managerName,
-        ativa: loja.isActive,
-        fotosDePdv: loja.pdvPhotosCount,
-      })),
-    };
   },
 });
 

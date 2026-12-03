@@ -15,6 +15,7 @@ import { searchFieldStores } from "./search-stores";
 import { searchMapPlaces } from "./search-places";
 import { setDirectoryStoreLogo } from "./set-directory-logo";
 import { setStoreLogo } from "./set-store-logo";
+import { setStorePosition } from "./set-store-position";
 import { listMapStores } from "./stores";
 import { getFieldTrail } from "./trail";
 
@@ -35,5 +36,6 @@ export const fieldMapRoutes = {
   searchPlaces: searchMapPlaces,
   importOsm: importOsmStores,
   setStoreLogo,
+  setStorePosition,
   setDirectoryLogo: setDirectoryStoreLogo,
 };

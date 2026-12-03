@@ -365,4 +365,74 @@ describe("módulos do MCP", () => {
     expect(jsonDe(resultado).erro.codigo).toBe("BAD_REQUEST");
     expect(chamada).not.toHaveBeenCalled();
   });
+
+  it("Lojas e Mapas: cadastro e pino, sem excluir", async () => {
+    const cliente = await conectar(agente(new Set(["lojas"])));
+    const nomes = (await cliente.listTools()).tools.map((tool) => tool.name);
+    expect(nomes).toEqual(
+      expect.arrayContaining([
+        "listar_lojas",
+        "criar_loja",
+        "corrigir_localizacao_da_loja",
+        "espacos_das_lojas",
+      ]),
+    );
+    expect(nomes).not.toContain("excluir_loja");
+    expect(nomes).not.toContain("listar_equipe_de_campo");
+  });
+
+  it("criar_loja não duplica nome na mesma cidade", async () => {
+    chamada.mockResolvedValueOnce({
+      stores: [{ id: "l-1", name: "Atacadão", city: "Teresina" }],
+    });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "criar_loja",
+      arguments: { nome: "atacadão ", cidade: "teresina" },
+    });
+    expect(chamada).toHaveBeenCalledTimes(1);
+    expect(jsonDe(resultado)).toMatchObject({ criada: false, id: "l-1" });
+  });
+
+  it("criar_loja sem ponto usa o geocode e o catálogo do formulário", async () => {
+    chamada
+      .mockResolvedValueOnce({ stores: [] })
+      .mockResolvedValueOnce({
+        geocoded: true,
+        latitude: -5.08,
+        longitude: -42.8,
+        match: {
+          directoryStoreId: "d-9",
+          name: "Atacadão",
+          address: null,
+          city: "Teresina",
+          state: "PI",
+          distanceM: 10,
+        },
+      })
+      .mockResolvedValueOnce({ id: "l-novo", name: "Atacadão" });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "criar_loja",
+      arguments: { nome: "Atacadão", cidade: "Teresina", uf: "pi" },
+    });
+    expect(chamada.mock.calls[2][1]).toMatchObject({
+      name: "Atacadão",
+      state: "PI",
+      latitude: -5.08,
+      longitude: -42.8,
+      directoryStoreId: "d-9",
+    });
+    expect(jsonDe(resultado)).toMatchObject({ criada: true, noMapa: true });
+  });
+
+  it("logo da loja sem fonte nem chega na procedure", async () => {
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "definir_logo_da_loja",
+      arguments: { id: "l-1" },
+    });
+    expect(resultado.isError).toBe(true);
+    expect(chamada).not.toHaveBeenCalled();
+  });
 });

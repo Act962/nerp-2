@@ -1,10 +1,10 @@
 # MCP de agentes de IA — ChatGPT, Claude, Codex e outros conversando com o NERP
 
 > Abrir o NERP para agentes de IA por um servidor MCP com OAuth, configurado
-> numa aba "Agentes de IA" em Configurações: Book de PDV, Fornecedores e a
-> operação de campo (Promotores, App Promotor, Mapa de Campo).
+> numa aba "Agentes de IA" em Configurações: Book de PDV, Fornecedores, Lojas
+> e Mapas e a operação de campo (Promotores, App Promotor, Mapa de Campo).
 > Feature: `apps/web/src/features/mcp` + `apps/web/src/app/router/mcp` + `apps/web/src/app/api/mcp` + `/configuracoes`
-> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores e Promotor)
+> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores, Promotor, Lojas e Mapas)
 > Status: 🟡 Em andamento
 
 ---
@@ -54,6 +54,12 @@ adaptado a Prisma + oRPC + organizações.
 - **Fornecedores: ler, criar e editar, sem excluir** (escolha do dev,
   2026-12-03): excluir apaga vínculos de promotor e afeta books, fica na tela.
   `criar_fornecedor` não duplica CNPJ/CPF.
+- **Lojas e Mapas: ler, criar, editar e corrigir o pino; sem excluir nem
+  desenhar planta** (2026-12-03). `criar_loja` faz o mesmo passo do formulário
+  (geocode + catálogo nacional) e não duplica nome+cidade. Corrigir o pino de
+  loja existente não tinha procedure: nasceu `fieldMap.setStorePosition`
+  (permissão `lojas`, só Brasil, entra como `MANUAL` — a mesma régua de
+  "cadastrar pelo clique").
 - **Promotor em quatro módulos, cada um pela página que já o libera** —
   Promotores (`promotor-vinculos`: equipe, vínculos, cargo no trade, fila de
   aprovação), App Promotor (`promotor`: o trabalho da própria pessoa, rota do
@@ -122,6 +128,11 @@ adaptado a Prisma + oRPC + organizações.
   (adicionar, remover, reordenar, otimizar).
 - [x] **Módulo Mapa de Campo** — `onde_estao_os_promotores` e
   `trajeto_dos_promotores` (dia de trabalho em UTC−3, Fortaleza).
+- [x] **Módulo Lojas e Mapas** — `painel_das_lojas`, `listar_lojas`,
+  `abrir_loja` (pino, plantas, promotores), `buscar_lugar_no_mapa`,
+  `criar_loja`, `editar_loja` (inclui desativar), `corrigir_localizacao_da_loja`,
+  `definir_logo_da_loja`, `espacos_das_lojas`, `oportunidades_de_espaco`,
+  `pdf_da_planta`.
 - [ ] **Foto de PDV via IA ponta a ponta** — a regra (origem, fila, recusa de
   aprovação) foi verificada contra a procedure real; a gravação da imagem no
   R2 só em homologação, como o resto.
@@ -140,7 +151,7 @@ adaptado a Prisma + oRPC + organizações.
 3. MCP com os dois tipos de credencial.
 4. Aba Agentes de IA.
 5. Ferramentas do Book de PDV; depois, módulo a módulo (feitos: Fornecedores,
-   Promotores, App Promotor, Mapa de Campo).
+   Lojas e Mapas, Promotores, App Promotor, Mapa de Campo).
 
 ---
 

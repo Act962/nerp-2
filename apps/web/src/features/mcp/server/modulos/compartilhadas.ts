@@ -4,6 +4,7 @@ import { z } from "zod";
 import { listApprovalGroups } from "@/app/router/promotor/approval-groups";
 import { listPhotosForApproval } from "@/app/router/promotor/for-approval";
 import { reviewPromotorPhotosBulk } from "@/app/router/promotor/review-photos-bulk";
+import { listStore } from "@/app/router/store/list";
 import { constructUrl } from "@/hooks/use-construct-url";
 import type { AgenteAutenticado } from "../autenticar";
 import {
@@ -302,6 +303,46 @@ export const pedirLinkDeEnvio = ferramenta({
       expiraEmSegundos: envio.expiraEmSegundos,
       depois:
         "Passe esta chave à ferramenta que recebe a imagem, no campo `chave`.",
+    };
+  },
+});
+
+// Lojas: os ids que Promotores (vínculos) e Lojas e Mapas pedem.
+export const listarLojas = ferramenta({
+  nome: "listar_lojas",
+  titulo: "Listar lojas",
+  descricao:
+    "Lojas (clientes/PDVs) da empresa: nome, código, cidade, gerente, se está ativa e quantas fotos de PDV tem. Busca por nome ou código. Paginado. Use para achar o id de uma loja.",
+  tipo: "leitura",
+  entrada: {
+    busca: z.string().optional(),
+    pagina: z.number().int().min(1).default(1),
+    porPagina: z.number().int().min(1).max(100).default(50),
+  },
+  executar: async (entrada, agente) => {
+    const lista = await call(
+      listStore,
+      {
+        search: entrada.busca,
+        page: entrada.pagina,
+        pageSize: entrada.porPagina,
+      },
+      { context: contextoDoAgente(agente) },
+    );
+    return {
+      total: lista.totalCount,
+      pagina: lista.page,
+      paginas: lista.totalPages,
+      lojas: lista.stores.map((loja) => ({
+        id: loja.id,
+        nome: loja.name,
+        codigo: loja.code,
+        cidade: loja.city,
+        uf: loja.state,
+        gerente: loja.managerName,
+        ativa: loja.isActive,
+        fotosDePdv: loja.pdvPhotosCount,
+      })),
     };
   },
 });
