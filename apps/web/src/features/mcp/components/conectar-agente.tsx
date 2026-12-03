@@ -32,7 +32,7 @@ import {
 // mostra o endereço, gera o token (que aparece uma vez só) e já entrega a
 // configuração pronta para colar. Lista e revoga os tokens da organização.
 
-function Copiavel({ valor, rotulo }: { valor: string; rotulo: string }) {
+export function Copiavel({ valor, rotulo }: { valor: string; rotulo: string }) {
   const [copiado, setCopiado] = useState(false);
   return (
     <div className="flex min-w-0 items-start gap-2 rounded-md border bg-muted/40 p-2">

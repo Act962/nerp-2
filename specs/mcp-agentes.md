@@ -1,0 +1,117 @@
+# MCP de agentes de IA — ChatGPT, Claude, Codex e outros conversando com o NERP
+
+> Abrir o NERP para agentes de IA por um servidor MCP com OAuth, configurado
+> numa aba "Agentes de IA" em Configurações, começando pelo Book de PDV.
+> Feature: `apps/web/src/features/mcp` + `apps/web/src/app/router/mcp` + `apps/web/src/app/api/mcp` + `/configuracoes`
+> Criado em: 2026-12-03 · Atualizado em: 2026-12-03
+> Status: 🟡 Em andamento
+
+---
+
+## Situacao atual
+
+Já existe um MCP em `/api/mcp` (SDK oficial, Streamable HTTP sem sessão), mas
+só para o mapeamento/importação do banco do ERP, e só por **chave fixa**
+(`Authorization: Bearer`, guardada como hash na tabela `Device` com a
+plataforma `agente-ia`). A tela que gera a chave fica escondida em
+Integrações › Banco de dados. ChatGPT e claude.ai não aceitam chave fixa:
+conectam por OAuth ("Conectar" → tela de permitir → volta), o que o NERP não
+oferece.
+
+Referência de desenho: o MCP do quizio (spec 044 / ADR 0023 daquele repo),
+adaptado a Prisma + oRPC + organizações.
+
+---
+
+## Decisoes tomadas
+
+- **Better Auth 1.4 → 1.7** — o servidor OAuth vem dos plugins oficiais
+  (`jwt`, `@better-auth/mcp` sobre `@better-auth/oauth-provider`), como no
+  quizio. Escolha do dev (2026-12-03), em vez do plugin `mcp` embutido no 1.4.
+- **A conexão é presa a UMA organização, escolhida na tela de permitir** — o
+  token OAuth só diz quem é o usuário; num ERP multi-empresa o agente não pode
+  "seguir" a org ativa da tela (trocar de empresa mudaria onde ele grava, sem
+  aviso). Para outra empresa, conecta de novo. Tabela própria
+  `AgentConnection (userId, clientId) → organizationId, lastUsedAt`.
+- **Dois jeitos de entrar, um só agente** — token OAuth (JWT, audiência
+  `<BETTER_AUTH_URL>/api/mcp`) ou chave de acesso (as do `Device` que já
+  existem). Os dois viram o mesmo `AgenteAutenticado { usuario, org, ... }`.
+- **Revogar de verdade** — JWT não se revoga; a cada chamada o MCP confere que
+  a `AgentConnection` ainda existe e que a pessoa ainda é membro da org.
+  "Desconectar" apaga a conexão, o consentimento e os tokens daquele cliente.
+- **Permissão = a da tela** — cada módulo do MCP tem a chave de página dele
+  (`books` para o Book de PDV). O agente só ganha as ferramentas dos módulos
+  que o membro pode abrir (`PAGE_PERMISSIONS`; owner/admin passam). Nada de
+  escopo OAuth por módulo: quem decide é a permissão do membro, reconferida a
+  cada chamada.
+- **As ferramentas chamam as procedures oRPC** (`call()` com o contexto do
+  agente), não o Prisma direto: herdam o filtro por organização e as
+  validações da tela. Regra nova só entra na procedure.
+- **Book de PDV, primeira leva: ler + criar/editar, sem excluir.** Ações que
+  gravam pedem confirmação do usuário (instruções do servidor + anotações
+  `readOnlyHint`/`destructiveHint`).
+
+---
+
+## Pendencias
+
+### Funcional
+
+- [x] **Upgrade do Better Auth para 1.7** — `auth.ts`, plugins próprios
+  (`cross-login`, `sandbox`), organization; schema gerado pela CLI + migration
+  `20261203120000_agentes_oauth`.
+- [x] **Servidor OAuth** — plugins, `/.well-known/*`, login e tela "Conectar ao
+  NERP" com escolha da organização.
+- [x] **`/api/mcp` aceita JWT e chave** — CORS, 401 com `resource_metadata`.
+- [x] **Aba "Agentes de IA" em Configurações** (`?aba=agentes`) — endereço,
+  "Como conectar" por cliente (ChatGPT, Claude, Codex, Cursor, VS Code, Gemini
+  CLI, Outro), agentes conectados (desconectar) e chaves de acesso
+  (criar/revogar).
+- [x] **Módulo Book de PDV** — listar/abrir books e pastas, dashboard,
+  aprovação; criar book, gerar PDF, aprovar/reprovar item, marcar enviado.
+- [x] **Book automático pelo agente** — `fotos_para_aprovar` e
+  `aprovar_fotos_dos_promotores` (a fila da aba Aprovação, permissão
+  `books-aprovar`), `planejar_book_automatico` e `gerar_book_automatico` (as
+  mesmas procedures do botão "Gerar automático"). Criar padrão de página
+  continua na tela (`/padroes`): é desenho, não dado.
+- [x] **Imagem do agente para o book** (mesmo problema e solução do nasa.ex,
+  spec 0136: ChatGPT e claude.ai rodam código sem internet e não fazem PUT) —
+  `colocar_foto_na_pagina` aceita link https público, o arquivo da conversa
+  (`openai/fileParams`) ou a chave de `pedir_link_de_envio` (PUT, agentes
+  locais). Link de fora vira cópia no R2 da empresa, com as travas de
+  `src/lib/endereco-publico-seguro.ts` (só https público, IP conferido e fixado
+  na conexão, redirecionamento conferido a cada salto), tipo pelos bytes, 15 MB
+  e cota diária de upload. `uploadSlotPhoto` passou a conferir a posse da chave.
+- [ ] **Gravar no R2 de verdade** — o dev local não tem bucket: o download e as
+  travas foram verificados, a gravação e o PUT só em homologação. Depois,
+  ChatGPT real mandando a imagem da conversa.
+- [x] **`uploadImageFromUrl` (importação de produtos) sem trava de rede** —
+  baixava qualquer URL, inclusive endereço interno, seguia redirecionamento sem
+  conferir, confiava no Content-Type (SVG passava) e gravava em `imports/`, sem
+  dono. Agora usa `src/lib/baixar-imagem-publica.ts`, o mesmo download do MCP:
+  tipo pelos bytes, chave em `<orgId>/imports/`. Continua aceitando `http`
+  (catálogo de fornecedor), com as mesmas travas de IP. Não conta na cota
+  diária de upload: uma importação grande passaria dos 200 MB do dia.
+- [ ] **Teste com agentes reais** — conectar o ChatGPT e o claude.ai exige o
+  NERP num endereço público (HTTPS); em localhost só os agentes locais (Claude
+  Code, Codex, Cursor, VS Code, Gemini CLI).
+- [ ] **Teste de integração do multi-tenant pelo agente** — `abrir_book` com id
+  de outra org deve dar NOT_FOUND (hoje coberto só pelas procedures).
+
+---
+
+## Proximos passos
+
+1. Upgrade do Better Auth sem quebrar o login (Google, e-mail, cross-login, anônimo).
+2. OAuth + tela de conectar.
+3. MCP com os dois tipos de credencial.
+4. Aba Agentes de IA.
+5. Ferramentas do Book de PDV; depois, módulo a módulo.
+
+---
+
+## Melhorias futuras (nao urgentes)
+
+- CIMD (`@better-auth/cimd`) além do registro dinâmico.
+- Limite de requisições por usuário no MCP.
+- Desconectar todos os agentes ao trocar a senha.

@@ -2,6 +2,7 @@ import z from "zod";
 import {
   ESCOPO_IMPORTACAO,
   ESCOPO_MAPEAMENTO,
+  ESCOPO_MODULOS,
   PLATAFORMA_DO_AGENTE,
 } from "@/features/mcp/escopos";
 import prisma from "@/lib/db";
@@ -33,7 +34,12 @@ export const listarTokensDoMcp = procedimento
   .input(z.object({}))
   .handler(async ({ context }) => {
     const tokens = await prisma.device.findMany({
-      where: { organizationId: context.org.id, platform: PLATAFORMA_DO_AGENTE },
+      // As chaves da aba Agentes de IA (módulos) são da pessoa, e moram lá.
+      where: {
+        organizationId: context.org.id,
+        platform: PLATAFORMA_DO_AGENTE,
+        NOT: { scopes: { has: ESCOPO_MODULOS } },
+      },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,

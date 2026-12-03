@@ -65,6 +65,22 @@ export const requireAuthMiddleware = base.middleware(
       });
     }
 
+    if (context.isAgente && context.agenteUser && context.agenteOrg) {
+      const now = new Date();
+      const session = {
+        id: `agente-${context.agenteOrg.id}`,
+        token: "agente",
+        userId: context.agenteUser.id,
+        activeOrganizationId: context.agenteOrg.id,
+        ipAddress: null,
+        userAgent: null,
+        expiresAt: new Date(now.getTime() + 60 * 1000),
+        createdAt: now,
+        updatedAt: now,
+      };
+      return next({ context: { session, user: context.agenteUser } });
+    }
+
     const sessionData = await auth.api.getSession({
       headers: context.headers,
     });

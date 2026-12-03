@@ -2,6 +2,7 @@ import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import prisma from "@/lib/db";
+import { chavePertenceAOrg } from "@/features/uploads/server/posse";
 import { z } from "zod";
 import { assignSlotPhoto } from "./_slot";
 
@@ -46,6 +47,12 @@ export const uploadSlotPhoto = base
       });
     }
     const storeId = page.storeId;
+
+    // A chave vem do cliente (tela ou agente de IA): uma chave de outra
+    // empresa poria a foto DELA neste book e no PDF.
+    if (!(await chavePertenceAOrg(context.org.id, input.photoKey))) {
+      throw errors.FORBIDDEN({ message: "Arquivo não pertence à empresa" });
+    }
 
     return prisma.$transaction(async (tx) => {
       const photo = await tx.pdvPhoto.create({
