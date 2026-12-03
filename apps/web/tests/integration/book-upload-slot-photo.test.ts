@@ -12,7 +12,9 @@ import {
   s2sContext,
 } from "./helpers";
 
-const KEY = "books/upload-do-computador.jpg";
+// Chave com o prefixo da empresa: é a prova de posse que a procedure confere
+// (`chavePertenceAOrg`). Definida depois que a org existe.
+let KEY: string;
 
 /**
  * Foto do computador num slot da página.
@@ -34,6 +36,7 @@ describe("book.uploadSlotPhoto", () => {
     await resetDb();
 
     orgA = await createOrg("Rede A");
+    KEY = `${orgA.id}/upload-do-computador.jpg`;
     orgB = await createOrg("Rede B");
     userA = await createUser();
     await createMember(userA, orgA);
@@ -116,6 +119,20 @@ describe("book.uploadSlotPhoto", () => {
     ).toBe(0);
   });
 
+  it("recusa arquivo de outra empresa no slot", async () => {
+    await expect(
+      call(
+        uploadSlotPhoto,
+        {
+          bookPageId: autoPageId,
+          slotIndex: 0,
+          photoKey: `${orgB.id}/foto-dela.jpg`,
+        },
+        ctx(),
+      ),
+    ).rejects.toThrow(/não pertence/i);
+  });
+
   it("recusa página extra, que não tem slot de foto", async () => {
     await expect(
       call(
@@ -181,7 +198,11 @@ describe("book.uploadSlotPhoto", () => {
 
     const result = await call(
       uploadSlotPhoto,
-      { bookPageId: autoPageId, slotIndex: 0, photoKey: "books/outra.jpg" },
+      {
+        bookPageId: autoPageId,
+        slotIndex: 0,
+        photoKey: `${orgA.id}/outra.jpg`,
+      },
       ctx(),
     );
 
