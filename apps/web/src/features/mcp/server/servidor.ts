@@ -5,7 +5,7 @@ import {
   ESCOPO_MAPEAMENTO,
   ESCOPO_MODULOS,
 } from "../escopos";
-import { type AgenteAutenticado, podeAbrirPagina } from "./autenticar";
+import { type AgenteConectado, naEmpresa, podeAbrirPagina } from "./autenticar";
 import { registrarImportacao } from "./habilidades/importacao";
 import { registrarMapeamento } from "./habilidades/mapeamento";
 import { MODULO_BOOKS } from "./modulos/books";
@@ -23,11 +23,12 @@ import {
 import {
   linkDoNerp,
   type ModuloDoMcp,
-  registrarModulo,
+  registrarFerramenta,
 } from "./modulos/ferramenta";
 
 // O servidor MCP do NERP, montado a cada requisição (modo sem sessão) só com
-// o que o agente pode exercer. Dois tipos de conteúdo:
+// o que o agente pode exercer em alguma das empresas da pessoa. Dois tipos de
+// conteúdo:
 // - módulos do NERP (`modulos/`): ferramentas sobre as procedures da tela,
 //   liberadas pela permissão de página do membro. Módulo novo = um arquivo em
 //   `modulos/` + uma linha em MODULOS.
@@ -47,7 +48,7 @@ const MODULOS: readonly ModuloDoMcp[] = [
   MODULO_PRECOS,
 ];
 
-const INSTRUCOES_GERAIS = `Você está conectado ao NERP, ERP de varejo e trade marketing (pt-BR), em nome de uma pessoa e numa empresa dela. Você só vê e faz o que ela pode fazer na tela.
+const INSTRUCOES_GERAIS = `Você está conectado ao NERP, ERP de varejo e trade marketing (pt-BR), em nome de uma pessoa. Você só vê e faz o que ela pode fazer na tela.
 - Responda em português e fale a língua do negócio (book, PDV, indústria, loja, promotor), não a do banco de dados.
 - Ids vêm das ferramentas de listar: nunca invente um.
 - Antes de qualquer ferramenta que grava, mostre ao usuário o que vai mudar e espere a confirmação dele nesta conversa.
@@ -75,50 +76,82 @@ Habilidade "importação": subir produto, estoque e cliente do ERP para o cadast
 - O ERP só preenche o que está vazio no NERP; o que o usuário já cadastrou não é sobrescrito.
 Roteiro: prompt "importar_dados".`;
 
-export function modulosDoAgente(agente: AgenteAutenticado): ModuloDoMcp[] {
+function modulosDaEmpresa(
+  agente: AgenteConectado,
+  empresa: AgenteConectado["empresas"][number],
+): ModuloDoMcp[] {
   if (!agente.habilidades.includes(ESCOPO_MODULOS)) return [];
-  return MODULOS.filter((modulo) => podeAbrirPagina(agente, modulo.pagina));
+  return MODULOS.filter((modulo) => podeAbrirPagina(empresa, modulo.pagina));
 }
 
-export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
-  const mapeia = agente.habilidades.includes(ESCOPO_MAPEAMENTO);
-  const importa = agente.habilidades.includes(ESCOPO_IMPORTACAO);
+/** Os módulos que a pessoa abre em pelo menos uma das empresas. */
+export function modulosDoAgente(agente: AgenteConectado): ModuloDoMcp[] {
+  const abertos = new Set(
+    agente.empresas.flatMap((empresa) => modulosDaEmpresa(agente, empresa)),
+  );
+  return MODULOS.filter((modulo) => abertos.has(modulo));
+}
+
+function instrucoesDasEmpresas(agente: AgenteConectado): string {
+  if (agente.empresas.length === 1) {
+    return `Você age na empresa ${agente.empresas[0].org.name}.`;
+  }
+  const lista = agente.empresas
+    .map((empresa) => `- ${empresa.org.name} (id ${empresa.org.id})`)
+    .join("\n");
+  return `Esta pessoa está em ${agente.empresas.length} empresas do NERP e você pode agir em todas, com as permissões que ela tem em cada uma:
+${lista}
+- Toda ferramenta pede \`empresa\` (o id ou o nome). Se a pessoa não disse em qual empresa, pergunte — nunca escolha por ela.
+- Ids de uma empresa não valem em outra.
+- Ao juntar dados de mais de uma empresa, diga de qual é cada um.`;
+}
+
+export function criarServidorMcp(agente: AgenteConectado): McpServer {
+  // Mapear e importar o banco do ERP vêm só de chave de acesso, que é de uma
+  // empresa só.
+  const unica =
+    agente.empresas.length === 1 ? naEmpresa(agente, agente.empresas[0]) : null;
+  const mapeia = !!unica && agente.habilidades.includes(ESCOPO_MAPEAMENTO);
+  const importa = !!unica && agente.habilidades.includes(ESCOPO_IMPORTACAO);
   const modulos = modulosDoAgente(agente);
 
-  const trechos = [INSTRUCOES_GERAIS];
+  const trechos = [INSTRUCOES_GERAIS, instrucoesDasEmpresas(agente)];
   for (const modulo of modulos) trechos.push(modulo.instrucoes);
   if (mapeia)
     trechos.push(INSTRUCOES + (importa ? INSTRUCOES_DA_IMPORTACAO : ""));
   if (modulos.length === 0 && !mapeia) {
     trechos.push(
-      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Calendário de Ações, Vínculos de Promotores, App Promotor, Mapa de Campo, Produtos, Estoque, Tabelas de preço).",
+      "Esta pessoa ainda não tem acesso, em nenhuma das suas empresas, a algum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Calendário de Ações, Vínculos de Promotores, App Promotor, Mapa de Campo, Produtos, Estoque, Tabelas de preço).",
     );
   }
 
   const servidor = new McpServer(
-    { name: "nerp", title: "NERP", version: "1.1.0" },
+    { name: "nerp", title: "NERP", version: "1.2.0" },
     { instructions: trechos.join("\n\n") },
   );
-  // Sempre presente: o agente sabe em nome de quem e em qual empresa está,
+  // Sempre presente: o agente sabe em nome de quem e em quais empresas está,
   // e o servidor nunca fica sem ferramenta (o que vira "Method not found").
   servidor.registerTool(
     "conta_conectada",
     {
-      title: "Conta e empresa conectadas",
+      title: "Conta e empresas conectadas",
       description:
-        "Em nome de quem você age, em qual empresa do NERP e quais módulos estão liberados para esta pessoa. Use quando o usuário perguntar o que você pode fazer no NERP ou se algo parecer fora de alcance.",
+        "Em nome de quem você age, as empresas do NERP em que pode agir e quais módulos estão liberados para esta pessoa em cada uma. Use para saber o id de uma empresa, quando o usuário perguntar o que você pode fazer no NERP ou se algo parecer fora de alcance.",
       inputSchema: {},
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     () => {
       const conta = {
         pessoa: { nome: agente.usuario.name, email: agente.usuario.email },
-        empresa: { id: agente.org.id, nome: agente.org.name },
+        empresas: agente.empresas.map((empresa) => ({
+          id: empresa.org.id,
+          nome: empresa.org.name,
+          modulos: modulosDaEmpresa(agente, empresa).map((modulo) => modulo.id),
+        })),
         conectadoPor:
           agente.credencial.tipo === "conexao"
             ? "conexão OAuth"
             : "chave de acesso",
-        modulos: modulos.map((modulo) => modulo.id),
         bancoDoErp: mapeia,
         gerenciarAgentes: linkDoNerp("/configuracoes?aba=agentes"),
       };
@@ -128,11 +161,24 @@ export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
       };
     },
   );
+  // Uma ferramenta compartilhada (ex.: a fila de aprovação, no Book e em
+  // Promotores) entra uma vez só — o SDK recusa nome repetido — e vale em toda
+  // empresa em que a pessoa abre QUALQUER módulo que a traz.
   const registradas = new Set<string>();
-  for (const modulo of modulos) {
-    registrarModulo(servidor, modulo, agente, registradas);
+  for (const definicao of modulos.flatMap((modulo) => modulo.ferramentas)) {
+    if (registradas.has(definicao.nome)) continue;
+    registradas.add(definicao.nome);
+    const paginas = modulos
+      .filter((modulo) =>
+        modulo.ferramentas.some((outra) => outra.nome === definicao.nome),
+      )
+      .map((modulo) => modulo.pagina);
+    const liberadaEm = agente.empresas.filter((empresa) =>
+      paginas.some((pagina) => podeAbrirPagina(empresa, pagina)),
+    );
+    registrarFerramenta(servidor, definicao, agente, liberadaEm);
   }
-  if (mapeia) registrarMapeamento(servidor, agente);
-  if (importa) registrarImportacao(servidor, agente);
+  if (unica && mapeia) registrarMapeamento(servidor, unica);
+  if (unica && importa) registrarImportacao(servidor, unica);
   return servidor;
 }

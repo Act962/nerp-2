@@ -12,7 +12,6 @@ export const CAMINHO_DO_MCP = "/api/mcp";
 // a de login é uma rota que devolve a pessoa ao /login do app e, depois,
 // reabre a autorização.
 export const ROTA_DE_LOGIN_DO_AGENTE = "/api/agentes/entrar";
-export const PAGINA_DE_EMPRESA = "/conectar-agente/empresa";
 export const PAGINA_DE_CONSENTIMENTO = "/conectar-agente";
 
 /**

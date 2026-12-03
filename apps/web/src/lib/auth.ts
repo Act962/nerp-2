@@ -1,6 +1,5 @@
 import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
 import { anonymous, jwt, organization } from "better-auth/plugins";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { inicializarOrganizacao } from "@/features/onboarding/server/inicializar-organizacao";
@@ -8,13 +7,8 @@ import { vincularContaAnonima } from "@/features/onboarding/server/vincular-cont
 import {
   CAMINHO_DO_MCP,
   PAGINA_DE_CONSENTIMENTO,
-  PAGINA_DE_EMPRESA,
   ROTA_DE_LOGIN_DO_AGENTE,
 } from "@/features/mcp/escopos";
-import {
-  empresaDaConexao,
-  precisaEscolherEmpresa,
-} from "@/features/mcp/server/organizacao-da-conexao";
 import prisma from "./db";
 import { prismaDoAuth } from "./auth-prisma";
 import { enqueueSyncOutbox } from "./sync-outbox";
@@ -242,8 +236,8 @@ export const auth = betterAuth({
     sandboxPlugin(),
     crossLoginPlugin(),
     // Servidor OAuth dos agentes de IA (ChatGPT, Claude, Codex…). Emite JWT
-    // com audiência no MCP; a organização da conexão vai no `referenceId` e na
-    // claim `org`. Ver specs/mcp-agentes.md.
+    // com audiência no MCP. A conexão é da PESSOA e vale para todas as empresas
+    // dela: cada ferramenta do MCP diz em qual age. Ver specs/mcp-agentes.md.
     jwt(),
     mcp({
       loginPage: ROTA_DE_LOGIN_DO_AGENTE,
@@ -264,32 +258,6 @@ export const auth = betterAuth({
       allowDynamicClientRegistration: true,
       allowUnauthenticatedClientRegistration: true,
       clientRegistrationDefaultApplicationType: "infer",
-      postLogin: {
-        page: PAGINA_DE_EMPRESA,
-        shouldRedirect: ({ user, session, isContinuation }) =>
-          precisaEscolherEmpresa({
-            userId: user.id,
-            orgAtiva: session.activeOrganizationId as string | null | undefined,
-            voltandoDaEscolha: isContinuation,
-          }),
-        consentReferenceId: async ({ user, session }) => {
-          try {
-            return await empresaDaConexao({
-              userId: user.id,
-              orgAtiva: session.activeOrganizationId as
-                | string
-                | null
-                | undefined,
-            });
-          } catch (erro) {
-            throw new APIError("BAD_REQUEST", {
-              message: erro instanceof Error ? erro.message : String(erro),
-            });
-          }
-        },
-      },
-      customAccessTokenClaims: ({ referenceId }) =>
-        referenceId ? { org: referenceId } : {},
     }),
   ],
 });

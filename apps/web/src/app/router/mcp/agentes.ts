@@ -3,13 +3,13 @@ import { requireAuthMiddleware } from "@/app/middlewares/auth";
 import { base } from "@/app/middlewares/base";
 import { requireOrgMiddleware } from "@/app/middlewares/org";
 import { ESCOPO_MODULOS, PLATAFORMA_DO_AGENTE } from "@/features/mcp/escopos";
-import { empresaDaConexao } from "@/features/mcp/server/organizacao-da-conexao";
 import prisma from "@/lib/db";
 import { generateDeviceToken, hashDeviceToken } from "@/lib/device-token";
 
-// Agentes de IA da PESSOA na organização ativa: as conexões OAuth (ChatGPT,
-// Claude…) e as chaves de acesso fixas. Cada um vê e desliga só o que é seu —
-// o agente age em nome de quem o conectou, com as permissões dessa pessoa.
+// Agentes de IA da PESSOA: as conexões OAuth (ChatGPT, Claude…), que valem
+// para todas as empresas dela, e as chaves de acesso fixas, que são da empresa
+// ativa. Cada um vê e desliga só o que é seu — o agente age em nome de quem o
+// conectou, com as permissões dessa pessoa em cada empresa.
 
 const tags = ["mcp"];
 
@@ -25,40 +25,34 @@ function dominioDe(uri: string | null | undefined): string | null {
   }
 }
 
-/** Tela "Conectar ao NERP": quem pede e em qual empresa vai entrar. */
+/** Tela "Conectar ao NERP": quem pede e em quais empresas vai entrar. */
 export const resumoDaConexao = base
   .use(requireAuthMiddleware)
-  .route({ summary: "Agente e empresa de um pedido de conexão", tags })
+  .route({ summary: "Agente e empresas de um pedido de conexão", tags })
   .input(z.object({ clientId: z.string().min(1) }))
   .handler(async ({ input, context, errors }) => {
-    const cliente = await prisma.oauthClient.findUnique({
-      where: { clientId: input.clientId },
-      select: { name: true, icon: true, uri: true, redirectUris: true },
-    });
+    const [cliente, membros] = await Promise.all([
+      prisma.oauthClient.findUnique({
+        where: { clientId: input.clientId },
+        select: { name: true, icon: true, uri: true, redirectUris: true },
+      }),
+      prisma.member.findMany({
+        where: { userId: context.user.id },
+        orderBy: { createdAt: "asc" },
+        select: { organization: { select: { id: true, name: true } } },
+      }),
+    ]);
     if (!cliente) {
       throw errors.NOT_FOUND({
         message: "Este pedido de conexão não é válido.",
       });
     }
-
-    let organizacaoId: string;
-    try {
-      organizacaoId = await empresaDaConexao({
-        userId: context.user.id,
-        orgAtiva: context.session.activeOrganizationId,
-      });
-    } catch (erro) {
+    if (membros.length === 0) {
       throw errors.BAD_REQUEST({
-        message: erro instanceof Error ? erro.message : String(erro),
+        message:
+          "Você ainda não faz parte de nenhuma empresa no NERP: não há o que o agente acessar.",
       });
     }
-    const organizacao = await prisma.organization.findUniqueOrThrow({
-      where: { id: organizacaoId },
-      select: { id: true, name: true, logo: true },
-    });
-    const empresas = await prisma.member.count({
-      where: { userId: context.user.id },
-    });
 
     // O nome vem do próprio agente (registro dinâmico): pode ser qualquer
     // coisa. O domínio de retorno é o que a pessoa confere de verdade.
@@ -69,8 +63,10 @@ export const resumoDaConexao = base
         icone: cliente.icon,
         dominio: retorno ?? dominioDe(cliente.uri),
       },
-      empresa: { id: organizacao.id, nome: organizacao.name },
-      podeTrocarDeEmpresa: empresas > 1,
+      empresas: membros.map(({ organization }) => ({
+        id: organization.id,
+        nome: organization.name,
+      })),
     };
   });
 
@@ -83,8 +79,17 @@ export const listarAgentes = procedimentoDaOrg
   .input(z.object({}))
   .handler(async ({ context }) => {
     const [consentimentos, usos, chaves] = await Promise.all([
+      // Conexão sem empresa vale para todas; as antigas, presas a uma, só
+      // aparecem na empresa delas.
       prisma.oauthConsent.findMany({
-        where: { userId: context.user.id, referenceId: context.org.id },
+        where: {
+          userId: context.user.id,
+          OR: [
+            { referenceId: null },
+            { referenceId: "" },
+            { referenceId: context.org.id },
+          ],
+        },
         orderBy: { createdAt: "desc" },
         select: {
           clientId: true,
@@ -112,8 +117,17 @@ export const listarAgentes = procedimentoDaOrg
       usos.map((uso) => [uso.clientId, uso.lastUsedAt]),
     );
 
+    // A mesma conexão pode ter o consentimento antigo (de uma empresa) e o
+    // novo (de todas): é um agente só na lista.
+    const porAgente = new Map(
+      consentimentos.map((consentimento) => [
+        consentimento.clientId,
+        consentimento,
+      ]),
+    );
+
     return {
-      conexoes: consentimentos.map((consentimento) => ({
+      conexoes: [...porAgente.values()].map((consentimento) => ({
         clientId: consentimento.clientId,
         nome:
           consentimento.client.name ??
@@ -134,19 +148,16 @@ export const listarAgentes = procedimentoDaOrg
   });
 
 /**
- * Desconectar tira o acesso NA HORA: apaga o consentimento e os tokens desse
- * agente nesta empresa. O JWT já emitido continua assinado, mas o MCP confere
- * o consentimento a cada chamada — sem ele, recusa.
+ * Desconectar tira o acesso NA HORA, em todas as empresas: apaga os
+ * consentimentos e os tokens desse agente para a pessoa. O JWT já emitido
+ * continua assinado, mas o MCP confere o consentimento a cada chamada — sem
+ * ele, recusa.
  */
 export const desconectarAgente = procedimentoDaOrg
   .route({ summary: "Desconectar um agente de IA", tags })
   .input(z.object({ clientId: z.string().min(1) }))
   .handler(async ({ input, context, errors }) => {
-    const filtro = {
-      clientId: input.clientId,
-      userId: context.user.id,
-      referenceId: context.org.id,
-    };
+    const filtro = { clientId: input.clientId, userId: context.user.id };
     const existe = await prisma.oauthConsent.findFirst({
       where: filtro,
       select: { id: true },
@@ -158,13 +169,7 @@ export const desconectarAgente = procedimentoDaOrg
       prisma.oauthAccessToken.deleteMany({ where: filtro }),
       prisma.oauthRefreshToken.deleteMany({ where: filtro }),
       prisma.oauthConsent.deleteMany({ where: filtro }),
-      prisma.agentConnectionUsage.deleteMany({
-        where: {
-          clientId: input.clientId,
-          userId: context.user.id,
-          organizationId: context.org.id,
-        },
-      }),
+      prisma.agentConnectionUsage.deleteMany({ where: filtro }),
     ]);
     return { clientId: input.clientId };
   });

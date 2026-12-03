@@ -45,9 +45,9 @@ import {
 import { Copiavel } from "./conectar-agente";
 
 // Aba "Agentes de IA" das configurações: o endereço do MCP, o passo a passo de
-// cada agente, as conexões OAuth da pessoa e as chaves fixas. Tudo é da
-// PESSOA nesta empresa — o agente age com as permissões dela, então cada um
-// vê e desliga só o que é seu.
+// cada agente, as conexões OAuth da pessoa (valem para todas as empresas dela)
+// e as chaves fixas (desta empresa). O agente age com as permissões dela, então
+// cada um vê e desliga só o que é seu.
 
 const semAssinatura = () => () => {};
 
@@ -89,8 +89,8 @@ const GUIAS: Guia[] = [
           Marque <b>Entendo e quero continuar</b> e confirme.
         </li>
         <li>
-          Na janela <b>Conectar a NERP</b>, escolha Conectar: entre no NERP,
-          escolha a empresa e clique em <b>Permitir</b>.
+          Na janela <b>Conectar a NERP</b>, escolha Conectar: entre no NERP e
+          clique em <b>Permitir</b>.
         </li>
       </Passos>
     ),
@@ -109,7 +109,7 @@ const GUIAS: Guia[] = [
           <Copiavel valor={url} rotulo="endereço" />
         </li>
         <li>
-          Clique em <b>Conectar</b>, entre no NERP, escolha a empresa e permita.
+          Clique em <b>Conectar</b>, entre no NERP e permita.
         </li>
         <li>
           No Claude Code (terminal):
@@ -399,10 +399,10 @@ export function AgentesDeIaPanel() {
           <CardTitle>Servidor MCP do NERP</CardTitle>
           <CardDescription>
             Ligue o ChatGPT, o Claude ou outro agente de IA ao NERP. O agente
-            age em seu nome, na empresa que você escolher, e só vê e faz o que
-            você pode fazer na tela. Hoje: Book de PDV, Fornecedores, Lojas e
-            Mapas, Calendário de Ações, Promotores, App Promotor, Mapa de Campo,
-            Produtos, Estoque e Tabelas de preço.
+            age em seu nome, em todas as empresas em que você está, e só vê e
+            faz o que você pode fazer na tela de cada uma. Hoje: Book de PDV,
+            Fornecedores, Lojas e Mapas, Calendário de Ações, Promotores, App
+            Promotor, Mapa de Campo, Produtos, Estoque e Tabelas de preço.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -437,8 +437,8 @@ export function AgentesDeIaPanel() {
         <CardHeader>
           <CardTitle>Agentes conectados</CardTitle>
           <CardDescription>
-            Conexões que você permitiu nesta empresa. Desconectar corta o acesso
-            na hora.
+            Conexões que você permitiu. Valem para todas as suas empresas;
+            desconectar corta o acesso a todas na hora.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -455,7 +455,7 @@ export function AgentesDeIaPanel() {
                 >
                   <Confirmar
                     titulo={`Desconectar ${conexao.nome}?`}
-                    descricao="O agente perde o acesso ao NERP nesta empresa agora. Para voltar, é preciso conectar de novo."
+                    descricao="O agente perde o acesso ao NERP agora, em todas as suas empresas. Para voltar, é preciso conectar de novo."
                     acao="Desconectar"
                     pendente={desconectar.isPending}
                     onConfirmar={() =>

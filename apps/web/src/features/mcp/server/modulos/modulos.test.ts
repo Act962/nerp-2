@@ -8,7 +8,7 @@ import {
   ESCOPO_MODULOS,
   type EscopoDoMcp,
 } from "../../escopos";
-import type { AgenteAutenticado } from "../autenticar";
+import type { AgenteConectado, EmpresaDoAgente } from "../autenticar";
 import { criarServidorMcp } from "../servidor";
 
 // As ferramentas chamam as procedures por `call()`; aqui ele é trocado por um
@@ -33,21 +33,28 @@ const { banco } = vi.hoisted(() => ({
 // `auth-prisma.ts` estende o cliente ao carregar.
 vi.mock("@/lib/db", () => ({ default: { ...banco, $extends: () => banco } }));
 
+function empresa(
+  id: string,
+  name: string,
+  paginas: EmpresaDoAgente["paginas"],
+): EmpresaDoAgente {
+  return { org: { id, name } as Organization, paginas };
+}
+
 function agente(
-  paginas: AgenteAutenticado["paginas"],
+  paginas: EmpresaDoAgente["paginas"],
   habilidades: EscopoDoMcp[] = [ESCOPO_MODULOS],
-): AgenteAutenticado {
+  outras: EmpresaDoAgente[] = [],
+): AgenteConectado {
   return {
-    organizationId: "org-1",
-    org: { id: "org-1", name: "Loja" } as Organization,
     usuario: { id: "u-1", email: "pessoa@loja.com", name: "Pessoa" } as User,
     credencial: { tipo: "conexao", clientId: "cliente-1" },
     habilidades,
-    paginas,
+    empresas: [empresa("org-1", "Loja", paginas), ...outras],
   };
 }
 
-async function conectar(alvo: AgenteAutenticado) {
+async function conectar(alvo: AgenteConectado) {
   const [doCliente, doServidor] = InMemoryTransport.createLinkedPair();
   await criarServidorMcp(alvo).connect(doServidor);
   const cliente = new Client({ name: "teste", version: "1.0.0" });
@@ -122,6 +129,76 @@ describe("módulos do MCP", () => {
     const cliente = await conectar(agente("todas", [ESCOPO_MAPEAMENTO]));
     const { tools } = await cliente.listTools();
     expect(tools.map((tool) => tool.name)).not.toContain("listar_books");
+  });
+
+  describe("pessoa em mais de uma empresa", () => {
+    const duas = () =>
+      agente(
+        "todas",
+        [ESCOPO_MODULOS],
+        [empresa("org-2", "Armazém São João", new Set(["clientes"]))],
+      );
+
+    it("toda ferramenta pede a empresa, e conta_conectada lista as duas", async () => {
+      const cliente = await conectar(duas());
+      const { tools } = await cliente.listTools();
+      const criar = tools.find((tool) => tool.name === "criar_book");
+      expect(criar?.inputSchema.required).toContain("empresa");
+      expect(cliente.getInstructions()).toContain("Armazém São João");
+
+      const conta = jsonDe(
+        await cliente.callTool({ name: "conta_conectada", arguments: {} }),
+      );
+      expect(conta.empresas).toEqual([
+        expect.objectContaining({ id: "org-1", nome: "Loja" }),
+        { id: "org-2", nome: "Armazém São João", modulos: [] },
+      ]);
+    });
+
+    it("age na empresa nomeada, aceitando o nome sem acento", async () => {
+      chamada.mockResolvedValue({ id: "novo" });
+      const cliente = await conectar(
+        agente(
+          new Set(["clientes"]),
+          [ESCOPO_MODULOS],
+          [empresa("org-2", "Armazém São João", "todas")],
+        ),
+      );
+      await cliente.callTool({
+        name: "criar_book",
+        arguments: {
+          empresa: "armazem sao joao",
+          nome: "Book",
+          mes: 1,
+          ano: 2027,
+        },
+      });
+      const [, entrada, opcoes] = chamada.mock.calls[0];
+      expect(entrada).not.toHaveProperty("empresa");
+      expect(opcoes.context).toMatchObject({ agenteOrg: { id: "org-2" } });
+    });
+
+    it("recusa empresa em que a pessoa não abre o módulo", async () => {
+      const cliente = await conectar(duas());
+      const resultado = await cliente.callTool({
+        name: "criar_book",
+        arguments: { empresa: "org-2", nome: "Book", mes: 1, ano: 2027 },
+      });
+      expect(resultado.isError).toBe(true);
+      expect(jsonDe(resultado).erro.codigo).toBe("FORBIDDEN");
+      expect(chamada).not.toHaveBeenCalled();
+    });
+
+    it("recusa empresa que não é da pessoa", async () => {
+      const cliente = await conectar(duas());
+      const resultado = await cliente.callTool({
+        name: "listar_books",
+        arguments: { empresa: "org-de-outra-pessoa" },
+      });
+      expect(resultado.isError).toBe(true);
+      expect(jsonDe(resultado).erro.codigo).toBe("EMPRESA_NAO_ENCONTRADA");
+      expect(chamada).not.toHaveBeenCalled();
+    });
   });
 
   it("listar_books filtra e traduz para o vocabulário do agente", async () => {
