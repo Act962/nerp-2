@@ -346,3 +346,33 @@ export const listarLojas = ferramenta({
     };
   },
 });
+
+// Datas para o agente: ele fala em dia e hora de Fortaleza; o banco guarda o
+// instante. Fortaleza não tem horário de verão, então o dia de trabalho é
+// UTC−3 o ano todo (o mesmo fuso dos crons do Inngest).
+const FUSO = "-03:00";
+const DESLOCAMENTO_MS = 3 * 60 * 60 * 1000;
+
+export const DIA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use AAAA-MM-DD");
+export const HORA = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM (24h)");
+
+export function hojeNoFuso(): string {
+  return new Date(Date.now() - DESLOCAMENTO_MS).toISOString().slice(0, 10);
+}
+
+/** "2026-12-01" + "08:30" (Fortaleza) → instante ISO em UTC. */
+export function instanteNoFuso(dia: string, hora: string): string {
+  return new Date(
+    `${dia}T${hora.length === 5 ? `${hora}:00` : hora}${FUSO}`,
+  ).toISOString();
+}
+
+/** Instante ISO → dia e hora em Fortaleza, para mostrar à pessoa. */
+export function noFuso(instante: string): { dia: string; hora: string } {
+  const local = new Date(
+    new Date(instante).getTime() - DESLOCAMENTO_MS,
+  ).toISOString();
+  return { dia: local.slice(0, 10), hora: local.slice(11, 16) };
+}

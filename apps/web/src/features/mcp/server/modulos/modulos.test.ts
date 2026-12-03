@@ -435,4 +435,126 @@ describe("módulos do MCP", () => {
     expect(resultado.isError).toBe(true);
     expect(chamada).not.toHaveBeenCalled();
   });
+
+  const ACAO = {
+    canManage: true,
+    event: {
+      id: "e-1",
+      title: "Ponta Nestlé",
+      description: null,
+      type: "ACAO_PDV",
+      status: "PLANEJADO",
+      visibility: "ORG",
+      color: null,
+      startsAt: "2026-12-10T11:30:00.000Z",
+      endsAt: "2026-12-10T14:00:00.000Z",
+      isAllDay: false,
+      location: null,
+      stores: [{ id: "l-1", name: "Loja Centro" }],
+      suppliers: [{ id: "s-1", name: "Nestlé" }],
+      assignees: [{ id: "m-1", name: "Ana" }],
+      checklistItems: [],
+    },
+  };
+
+  it("Calendário vem da página trade-calendario, sem excluir", async () => {
+    const cliente = await conectar(agente(new Set(["trade-calendario"])));
+    const nomes = (await cliente.listTools()).tools.map((tool) => tool.name);
+    expect(nomes).toEqual(
+      expect.arrayContaining([
+        "agenda_do_periodo",
+        "criar_acao",
+        "remarcar_acao",
+      ]),
+    );
+    expect(nomes).not.toContain("excluir_acao");
+  });
+
+  it("criar_acao de dia inteiro vai de 00:00 a 23:59 em Fortaleza", async () => {
+    chamada.mockResolvedValue({ id: "e-novo" });
+    const cliente = await conectar(agente("todas"));
+    await cliente.callTool({
+      name: "criar_acao",
+      arguments: {
+        titulo: "Natal Nestlé",
+        dia: "2026-12-20",
+        lojaIds: ["l-1"],
+      },
+    });
+    expect(chamada.mock.calls[0][1]).toMatchObject({
+      title: "Natal Nestlé",
+      type: "ACAO_PDV",
+      visibility: "ORG",
+      isAllDay: true,
+      startsAt: "2026-12-20T03:00:00.000Z",
+      endsAt: "2026-12-21T02:59:00.000Z",
+      storeIds: ["l-1"],
+      supplierIds: [],
+    });
+  });
+
+  it("editar_acao muda só o que veio e mantém o resto", async () => {
+    chamada.mockResolvedValueOnce(ACAO).mockResolvedValueOnce({ id: "e-1" });
+    const cliente = await conectar(agente("todas"));
+    await cliente.callTool({
+      name: "editar_acao",
+      arguments: { id: "e-1", titulo: "Ponta Nestlé (Natal)" },
+    });
+    expect(chamada.mock.calls[1][1]).toMatchObject({
+      id: "e-1",
+      title: "Ponta Nestlé (Natal)",
+      startsAt: ACAO.event.startsAt,
+      storeIds: ["l-1"],
+      supplierIds: ["s-1"],
+      memberIds: ["m-1"],
+    });
+  });
+
+  it("remarcar_acao mantém a hora local", async () => {
+    chamada.mockResolvedValueOnce(ACAO).mockResolvedValueOnce({
+      id: "e-1",
+      startsAt: "2026-12-12T11:30:00.000Z",
+      endsAt: "2026-12-12T14:00:00.000Z",
+    });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "remarcar_acao",
+      arguments: { id: "e-1", novoDia: "2026-12-12" },
+    });
+    expect(chamada.mock.calls[1][1]).toEqual({
+      id: "e-1",
+      startsAt: "2026-12-12T11:30:00.000Z",
+    });
+    expect(jsonDe(resultado)).toMatchObject({
+      de: "2026-12-12 08:30",
+      ate: "2026-12-12 11:00",
+    });
+  });
+
+  it("agenda traz as datas comemorativas do período", async () => {
+    chamada
+      .mockResolvedValueOnce({ canManage: true, events: [], notes: [] })
+      .mockResolvedValueOnce({
+        canManage: true,
+        stores: [],
+        suppliers: [],
+        members: [],
+        ufs: [],
+      });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "agenda_do_periodo",
+      arguments: { de: "2026-12-24", ate: "2026-12-26" },
+    });
+    const corpo = jsonDe(resultado);
+    expect(chamada.mock.calls[0][1]).toMatchObject({
+      from: "2026-12-24T03:00:00.000Z",
+      to: "2026-12-27T02:59:59.999Z",
+    });
+    expect(
+      corpo.datasComemorativas.some(
+        (data: { dia: string }) => data.dia === "2026-12-25",
+      ),
+    ).toBe(true);
+  });
 });

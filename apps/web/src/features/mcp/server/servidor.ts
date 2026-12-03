@@ -9,6 +9,7 @@ import { type AgenteAutenticado, podeAbrirPagina } from "./autenticar";
 import { registrarImportacao } from "./habilidades/importacao";
 import { registrarMapeamento } from "./habilidades/mapeamento";
 import { MODULO_BOOKS } from "./modulos/books";
+import { MODULO_CALENDARIO } from "./modulos/calendario";
 import { MODULO_FORNECEDORES } from "./modulos/fornecedores";
 import { MODULO_LOJAS } from "./modulos/lojas";
 import {
@@ -34,6 +35,7 @@ const MODULOS: readonly ModuloDoMcp[] = [
   MODULO_BOOKS,
   MODULO_FORNECEDORES,
   MODULO_LOJAS,
+  MODULO_CALENDARIO,
   MODULO_PROMOTORES,
   MODULO_APP_PROMOTOR,
   MODULO_MAPA_DE_CAMPO,
@@ -83,7 +85,7 @@ export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
     trechos.push(INSTRUCOES + (importa ? INSTRUCOES_DA_IMPORTACAO : ""));
   if (modulos.length === 0 && !mapeia) {
     trechos.push(
-      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Vínculos de Promotores, App Promotor, Mapa de Campo).",
+      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Calendário de Ações, Vínculos de Promotores, App Promotor, Mapa de Campo).",
     );
   }
 

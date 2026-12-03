@@ -25,6 +25,9 @@ import type { TradeRoleValue } from "@/lib/permissions";
 import type { AgenteAutenticado } from "../autenticar";
 import {
   aprovarFotosDosPromotores,
+  DIA,
+  hojeNoFuso,
+  instanteNoFuso,
   chaveDaFonte,
   exigirUmaFonte,
   FONTE_DA_IMAGEM,
@@ -692,18 +695,6 @@ export const MODULO_APP_PROMOTOR: ModuloDoMcp = {
 
 // ── Mapa de Campo ───────────────────────────────────────────────────────────
 
-/** Fortaleza não tem horário de verão: o dia de trabalho é UTC−3 o ano todo. */
-const FUSO = "-03:00";
-
-function hojeNoFuso(): string {
-  return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-const dia = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use AAAA-MM-DD")
-  .optional();
-
 const ondeEstaoOsPromotores = ferramenta({
   nome: "onde_estao_os_promotores",
   titulo: "Onde estão os promotores",
@@ -741,8 +732,10 @@ const trajetoDosPromotores = ferramenta({
     'Resumo do trabalho em campo num período (padrão: hoje): por promotor, primeira e última atividade, lojas visitadas, ativações (capturas) e fotos, tempo em loja, em deslocamento e parado, e o detalhe por loja. Responde "quem visitou menos lojas hoje?" ou "quanto tempo o João ficou no Atacadão?". Quem não tem "ver o trajeto de todos" vê só o próprio.',
   tipo: "leitura",
   entrada: {
-    de: dia.describe("Primeiro dia (AAAA-MM-DD). Padrão: hoje."),
-    ate: dia.describe("Último dia (AAAA-MM-DD). Padrão: o mesmo de `de`."),
+    de: DIA.optional().describe("Primeiro dia (AAAA-MM-DD). Padrão: hoje."),
+    ate: DIA.optional().describe(
+      "Último dia (AAAA-MM-DD). Padrão: o mesmo de `de`.",
+    ),
     membroIds: z.array(z.string().min(1)).max(50).optional(),
     lojaId: z.string().optional(),
   },
@@ -752,8 +745,8 @@ const trajetoDosPromotores = ferramenta({
     const { canSeeAll, truncated, trails } = await call(
       getFieldTrail,
       {
-        from: new Date(`${de}T00:00:00${FUSO}`).toISOString(),
-        to: new Date(`${ate}T23:59:59.999${FUSO}`).toISOString(),
+        from: instanteNoFuso(de, "00:00"),
+        to: instanteNoFuso(ate, "23:59:59.999"),
         memberIds: entrada.membroIds,
         storeId: entrada.lojaId,
       },

@@ -401,7 +401,8 @@ export function AgentesDeIaPanel() {
             Ligue o ChatGPT, o Claude ou outro agente de IA ao NERP. O agente
             age em seu nome, na empresa que você escolher, e só vê e faz o que
             você pode fazer na tela. Hoje: Book de PDV, Fornecedores, Lojas e
-            Mapas, Promotores, App Promotor e Mapa de Campo.
+            Mapas, Calendário de Ações, Promotores, App Promotor e Mapa de
+            Campo.
           </CardDescription>
         </CardHeader>
         <CardContent>

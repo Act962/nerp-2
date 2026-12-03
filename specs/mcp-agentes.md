@@ -2,9 +2,10 @@
 
 > Abrir o NERP para agentes de IA por um servidor MCP com OAuth, configurado
 > numa aba "Agentes de IA" em Configurações: Book de PDV, Fornecedores, Lojas
-> e Mapas e a operação de campo (Promotores, App Promotor, Mapa de Campo).
+> e Mapas, Calendário de Ações e a operação de campo (Promotores, App
+> Promotor, Mapa de Campo).
 > Feature: `apps/web/src/features/mcp` + `apps/web/src/app/router/mcp` + `apps/web/src/app/api/mcp` + `/configuracoes`
-> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores, Promotor, Lojas e Mapas)
+> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores, Promotor, Lojas e Mapas, Calendário)
 > Status: 🟡 Em andamento
 
 ---
@@ -73,6 +74,17 @@ adaptado a Prisma + oRPC + organizações.
   fila da coordenadora, com o aviso "Enviada por IA". **Só gente aprova** —
   `review-photo`, `review-photos-bulk` e `apply-seal` recusam aprovar foto
   `AGENTE_IA` quando quem chama é o agente; reprovar continua livre.
+- **Calendário de Ações: ler, criar, editar, remarcar, checklist e anotação;
+  sem excluir** (2026-12-03). Ação que não vai acontecer vira `cancelado`
+  (`mudar_status_da_acao`): o histórico de quem foi escalado e do checklist
+  fica. Datas e horas entram e saem no fuso da empresa (UTC−3, Fortaleza), como
+  na tela; sem hora é dia inteiro (00:00–23:59 local). `editar_acao` lê a ação
+  e manda o conjunto inteiro, porque `updateCalendarEvent` troca tudo; listas
+  (lojas, indústrias, promotores) são substituídas, não somadas. A agenda traz
+  as datas comemorativas (nacionais e das UFs das lojas) com a dica de ação,
+  para o agente sugerir campanha. Os auxiliares de fuso (`DIA`, `HORA`,
+  `instanteNoFuso`, `noFuso`) passaram para `compartilhadas.ts`, e o Mapa de
+  Campo usa os mesmos.
 
 ---
 
@@ -133,6 +145,11 @@ adaptado a Prisma + oRPC + organizações.
   `criar_loja`, `editar_loja` (inclui desativar), `corrigir_localizacao_da_loja`,
   `definir_logo_da_loja`, `espacos_das_lojas`, `oportunidades_de_espaco`,
   `pdf_da_planta`.
+- [x] **Módulo Calendário de Ações** (`trade-calendario`) — `agenda_do_periodo`
+  (ações, anotações e datas comemorativas), `abrir_acao`, `opcoes_para_acoes`,
+  `criar_acao`, `editar_acao`, `remarcar_acao` (mantém o horário local),
+  `mudar_status_da_acao`, `definir_checklist_da_acao`,
+  `marcar_item_do_checklist`, `progresso_do_checklist`, `criar_anotacao`.
 - [ ] **Foto de PDV via IA ponta a ponta** — a regra (origem, fila, recusa de
   aprovação) foi verificada contra a procedure real; a gravação da imagem no
   R2 só em homologação, como o resto.
@@ -151,7 +168,8 @@ adaptado a Prisma + oRPC + organizações.
 3. MCP com os dois tipos de credencial.
 4. Aba Agentes de IA.
 5. Ferramentas do Book de PDV; depois, módulo a módulo (feitos: Fornecedores,
-   Lojas e Mapas, Promotores, App Promotor, Mapa de Campo).
+   Lojas e Mapas, Calendário de Ações, Promotores, App Promotor, Mapa de
+   Campo).
 
 ---
 
