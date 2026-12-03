@@ -23,6 +23,7 @@ import { uploadToR2 } from "@/lib/upload-to-r2";
 import {
   AlertTriangle,
   ArrowLeft,
+  Bot,
   CalendarRange,
   Check,
   ChevronRight,
@@ -652,6 +653,17 @@ function PhotoCard({
           <p className="rounded bg-red-50 px-1.5 py-1 text-red-700">
             Motivo: {photo.approvalNote}
           </p>
+        )}
+
+        {/* Veio de um agente de IA: sem carimbo nem GPS, ninguém viu a gôndola
+          pela câmera do app. Só gente aprova (o agente é barrado no servidor). */}
+        {photo.viaAgente && (
+          <div className="space-y-0.5 rounded border border-violet-300 bg-violet-50 p-1.5 text-violet-900">
+            <p className="flex items-center gap-1 font-medium">
+              <Bot className="size-3" /> Enviada por IA
+            </p>
+            <p>Sem GPS e sem carimbo do app. Confira antes de aprovar.</p>
+          </div>
         )}
 
         {/* Trava anti-reuso: a impressão digital bateu com uma foto já enviada.

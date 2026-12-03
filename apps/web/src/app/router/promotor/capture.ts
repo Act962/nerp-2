@@ -65,6 +65,36 @@ export const capturePromotorPhoto = base
     }),
   )
   .handler(async ({ input, context, errors }) => {
+    // Agente de IA (MCP): a imagem não passou pela câmera do app — sem
+    // carimbo, sem GPS. Nada do que ele disser sobre local, data ou origem
+    // vale: entra como AGENTE_IA, direto na fila da coordenadora (com alerta)
+    // e marcada sem selo, para ela carimbar ao aprovar. Sem coordenada, também
+    // não move o pino da loja.
+    const captura = context.isAgente
+      ? {
+          storeId: input.storeId,
+          supplierId: input.supplierId,
+          photoKey: input.photoKey,
+          code: input.code,
+          imageHash: input.imageHash,
+          perceptualHash: input.perceptualHash,
+          source: PdvPhotoSource.AGENTE_IA,
+          submitNow: true,
+          sealMissing: true,
+          locationStatus: PhotoLocationStatus.UNKNOWN,
+          capturedAt: undefined,
+          latitude: undefined,
+          longitude: undefined,
+          capturedAccuracy: undefined,
+          capturedCity: undefined,
+          capturedState: undefined,
+          capturedAddress: undefined,
+          capturedRoad: undefined,
+          capturedHouseNumber: undefined,
+          capturedSuburb: undefined,
+        }
+      : input;
+
     // Perfil incompleto trava a captura. A tela já bloqueia antes, mas a regra
     // vive aqui: sem rosto e telefone a foto entra no book sem quem responda
     // por ela, e é isso que a obrigatoriedade existe para impedir.
@@ -80,7 +110,7 @@ export const capturePromotorPhoto = base
     }
 
     const store = await prisma.store.findFirst({
-      where: { id: input.storeId, organizationId: context.org.id },
+      where: { id: captura.storeId, organizationId: context.org.id },
       select: {
         id: true,
         latitude: true,
@@ -91,7 +121,7 @@ export const capturePromotorPhoto = base
     });
     if (!store) throw errors.NOT_FOUND({ message: "Loja não encontrada" });
 
-    await assertSupplierInOrg(input.supplierId, context.org.id, errors);
+    await assertSupplierInOrg(captura.supplierId, context.org.id, errors);
 
     // Loja com pino confiável (ajustado à mão OU firmado por ≥3 fotos): se a
     // captura tem GPS e está longe dele, marca "fora do local". Nunca bloqueia.
@@ -103,10 +133,10 @@ export const capturePromotorPhoto = base
           store.geoSampleCount >= RELIABLE_SAMPLES));
     const offSite =
       reliablePin &&
-      input.latitude !== undefined &&
-      input.longitude !== undefined &&
+      captura.latitude !== undefined &&
+      captura.longitude !== undefined &&
       distanceMeters(
-        { latitude: input.latitude, longitude: input.longitude },
+        { latitude: captura.latitude, longitude: captura.longitude },
         {
           latitude: store.latitude as number,
           longitude: store.longitude as number,
@@ -124,15 +154,15 @@ export const capturePromotorPhoto = base
     // de novo/recomprimida).
     let possibleReuse = false;
     let reuseOfId: string | null = null;
-    if (input.imageHash || input.perceptualHash) {
+    if (captura.imageHash || captura.perceptualHash) {
       const candidates = await prisma.pdvPhoto.findMany({
         where: {
           organizationId: context.org.id,
-          storeId: input.storeId,
-          supplierId: input.supplierId,
+          storeId: captura.storeId,
+          supplierId: captura.supplierId,
           OR: [
-            ...(input.imageHash ? [{ imageHash: input.imageHash }] : []),
-            ...(input.perceptualHash
+            ...(captura.imageHash ? [{ imageHash: captura.imageHash }] : []),
+            ...(captura.perceptualHash
               ? [{ perceptualHash: { not: null } }]
               : []),
           ],
@@ -142,11 +172,11 @@ export const capturePromotorPhoto = base
         take: 500,
       });
       const match = candidates.find((c) => {
-        if (input.imageHash && c.imageHash === input.imageHash) return true;
+        if (captura.imageHash && c.imageHash === captura.imageHash) return true;
         if (
-          input.perceptualHash &&
+          captura.perceptualHash &&
           c.perceptualHash &&
-          hammingDistance(input.perceptualHash, c.perceptualHash) <=
+          hammingDistance(captura.perceptualHash, c.perceptualHash) <=
             PERCEPTUAL_REUSE_THRESHOLD
         ) {
           return true;
@@ -162,31 +192,33 @@ export const capturePromotorPhoto = base
     const photo = await prisma.pdvPhoto.create({
       data: {
         organizationId: context.org.id,
-        storeId: input.storeId,
-        supplierId: input.supplierId,
-        code: input.code,
-        photos: [input.photoKey],
-        source: input.source ?? PdvPhotoSource.APP_CAMERA,
-        imageHash: input.imageHash ?? null,
-        perceptualHash: input.perceptualHash ?? null,
+        storeId: captura.storeId,
+        supplierId: captura.supplierId,
+        code: captura.code,
+        photos: [captura.photoKey],
+        source: captura.source ?? PdvPhotoSource.APP_CAMERA,
+        imageHash: captura.imageHash ?? null,
+        perceptualHash: captura.perceptualHash ?? null,
         possibleReuse,
         reuseOfId,
         // Rascunho na Galeria App até enviar; "Enviar agora" já submete.
-        submittedAt: input.submitNow ? new Date() : null,
+        submittedAt: captura.submitNow ? new Date() : null,
         offSite,
-        capturedAt: input.capturedAt ? new Date(input.capturedAt) : new Date(),
+        capturedAt: captura.capturedAt
+          ? new Date(captura.capturedAt)
+          : new Date(),
         promoterName: context.user.name ?? null,
-        sealMissing: input.sealMissing,
-        capturedCity: input.capturedCity ?? null,
-        capturedState: input.capturedState ?? null,
-        capturedAddress: input.capturedAddress ?? null,
-        capturedLatitude: input.latitude ?? null,
-        capturedLongitude: input.longitude ?? null,
-        capturedAccuracy: input.capturedAccuracy ?? null,
+        sealMissing: captura.sealMissing,
+        capturedCity: captura.capturedCity ?? null,
+        capturedState: captura.capturedState ?? null,
+        capturedAddress: captura.capturedAddress ?? null,
+        capturedLatitude: captura.latitude ?? null,
+        capturedLongitude: captura.longitude ?? null,
+        capturedAccuracy: captura.capturedAccuracy ?? null,
         // Confia no status do cliente; sem ele, infere pelo par de coordenadas.
         locationStatus:
-          input.locationStatus ??
-          (input.latitude !== undefined && input.longitude !== undefined
+          captura.locationStatus ??
+          (captura.latitude !== undefined && captura.longitude !== undefined
             ? PhotoLocationStatus.OK
             : PhotoLocationStatus.UNKNOWN),
         createdById: context.user.id,
@@ -199,19 +231,19 @@ export const capturePromotorPhoto = base
     // fora do local (offSite), NÃO usamos ela pra mover o pino já confiável.
     if (
       !offSite &&
-      input.latitude !== undefined &&
-      input.longitude !== undefined
+      captura.latitude !== undefined &&
+      captura.longitude !== undefined
     ) {
       await refreshStorePositionFromPhotos({
         organizationId: context.org.id,
         storeId: store.id,
         place: {
-          road: input.capturedRoad ?? null,
-          houseNumber: input.capturedHouseNumber ?? null,
-          suburb: input.capturedSuburb ?? null,
-          city: input.capturedCity ?? null,
-          state: input.capturedState ?? null,
-          label: input.capturedAddress ?? null,
+          road: captura.capturedRoad ?? null,
+          houseNumber: captura.capturedHouseNumber ?? null,
+          suburb: captura.capturedSuburb ?? null,
+          city: captura.capturedCity ?? null,
+          state: captura.capturedState ?? null,
+          label: captura.capturedAddress ?? null,
         },
       });
     }

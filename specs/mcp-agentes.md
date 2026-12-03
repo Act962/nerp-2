@@ -1,9 +1,10 @@
 # MCP de agentes de IA — ChatGPT, Claude, Codex e outros conversando com o NERP
 
 > Abrir o NERP para agentes de IA por um servidor MCP com OAuth, configurado
-> numa aba "Agentes de IA" em Configurações, começando pelo Book de PDV.
+> numa aba "Agentes de IA" em Configurações: Book de PDV, Fornecedores e a
+> operação de campo (Promotores, App Promotor, Mapa de Campo).
 > Feature: `apps/web/src/features/mcp` + `apps/web/src/app/router/mcp` + `apps/web/src/app/api/mcp` + `/configuracoes`
-> Criado em: 2026-12-03 · Atualizado em: 2026-12-03
+> Criado em: 2026-12-03 · Atualizado em: 2026-12-03 (Fornecedores e Promotor)
 > Status: 🟡 Em andamento
 
 ---
@@ -50,6 +51,22 @@ adaptado a Prisma + oRPC + organizações.
 - **Book de PDV, primeira leva: ler + criar/editar, sem excluir.** Ações que
   gravam pedem confirmação do usuário (instruções do servidor + anotações
   `readOnlyHint`/`destructiveHint`).
+- **Fornecedores: ler, criar e editar, sem excluir** (escolha do dev,
+  2026-12-03): excluir apaga vínculos de promotor e afeta books, fica na tela.
+  `criar_fornecedor` não duplica CNPJ/CPF.
+- **Promotor em quatro módulos, cada um pela página que já o libera** —
+  Promotores (`promotor-vinculos`: equipe, vínculos, cargo no trade, fila de
+  aprovação), App Promotor (`promotor`: o trabalho da própria pessoa, rota do
+  dia), Mapa de Campo (`mapa-de-campo`: posição e trajeto; quem não tem
+  `mapa-ver-todos` vê só o próprio, regra da procedure). Ferramenta que serve a
+  dois módulos (fila de aprovação, `pedir_link_de_envio`) é registrada uma vez.
+- **Foto de PDV pelo agente: sim, marcada "via IA"** (escolha do dev,
+  2026-12-03). Origem nova `PdvPhotoSource.AGENTE_IA` (migration
+  `20261203130000_foto_pdv_via_agente`). A captura com `isAgente` ignora o que
+  o agente disser de GPS, data e origem: entra sem coordenada, sem selo e já na
+  fila da coordenadora, com o aviso "Enviada por IA". **Só gente aprova** —
+  `review-photo`, `review-photos-bulk` e `apply-seal` recusam aprovar foto
+  `AGENTE_IA` quando quem chama é o agente; reprovar continua livre.
 
 ---
 
@@ -92,6 +109,22 @@ adaptado a Prisma + oRPC + organizações.
   tipo pelos bytes, chave em `<orgId>/imports/`. Continua aceitando `http`
   (catálogo de fornecedor), com as mesmas travas de IP. Não conta na cota
   diária de upload: uma importação grande passaria dos 200 MB do dia.
+- [x] **Módulo Fornecedores** — listar, abrir (com as pessoas vinculadas),
+  criar (sem duplicar documento), editar, trocar logo ou senha do mês
+  (`definir_imagem_do_fornecedor`, mesmas três fontes de imagem do book).
+- [x] **Módulo Promotores** — `listar_equipe_de_campo`,
+  `ver_vinculos_do_promotor`, `alterar_vinculos_do_promotor` (acrescenta/tira
+  sem apagar o resto; a procedure troca os três conjuntos de uma vez),
+  `definir_cargo_no_trade`, `listar_lojas`, `listar_distribuidores`,
+  `resumo_da_aprovacao` + a fila do book.
+- [x] **Módulo App Promotor** — perfil, minhas lojas/indústrias/fotos (com o
+  motivo das reprovadas), `enviar_foto_de_pdv` (via IA) e a rota do dia
+  (adicionar, remover, reordenar, otimizar).
+- [x] **Módulo Mapa de Campo** — `onde_estao_os_promotores` e
+  `trajeto_dos_promotores` (dia de trabalho em UTC−3, Fortaleza).
+- [ ] **Foto de PDV via IA ponta a ponta** — a regra (origem, fila, recusa de
+  aprovação) foi verificada contra a procedure real; a gravação da imagem no
+  R2 só em homologação, como o resto.
 - [ ] **Teste com agentes reais** — conectar o ChatGPT e o claude.ai exige o
   NERP num endereço público (HTTPS); em localhost só os agentes locais (Claude
   Code, Codex, Cursor, VS Code, Gemini CLI).
@@ -106,7 +139,8 @@ adaptado a Prisma + oRPC + organizações.
 2. OAuth + tela de conectar.
 3. MCP com os dois tipos de credencial.
 4. Aba Agentes de IA.
-5. Ferramentas do Book de PDV; depois, módulo a módulo.
+5. Ferramentas do Book de PDV; depois, módulo a módulo (feitos: Fornecedores,
+   Promotores, App Promotor, Mapa de Campo).
 
 ---
 
@@ -115,3 +149,7 @@ adaptado a Prisma + oRPC + organizações.
 - CIMD (`@better-auth/cimd`) além do registro dinâmico.
 - Limite de requisições por usuário no MCP.
 - Desconectar todos os agentes ao trocar a senha.
+- Impressão digital (SHA-256/dHash) da foto via IA no servidor, para a trava
+  de reuso valer também para ela (hoje só o app calcula).
+- Excluir fornecedor pelo agente, se o dev decidir abrir (ferramenta
+  destrutiva, com confirmação).

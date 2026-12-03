@@ -246,4 +246,123 @@ describe("módulos do MCP", () => {
     expect(chamada.mock.calls[0][1]).toMatchObject({ status: "APPROVED" });
     expect(jsonDe(resultado)).toEqual({ alteradas: 1, ignoradas: 1 });
   });
+
+  it("Fornecedores: ler, criar e editar, sem excluir", async () => {
+    const cliente = await conectar(agente(new Set(["fornecedores"])));
+    const nomes = (await cliente.listTools()).tools.map((tool) => tool.name);
+    expect(nomes).toEqual(
+      expect.arrayContaining([
+        "listar_fornecedores",
+        "criar_fornecedor",
+        "definir_imagem_do_fornecedor",
+        "pedir_link_de_envio",
+      ]),
+    );
+    expect(nomes).not.toContain("excluir_fornecedor");
+    expect(nomes).not.toContain("listar_books");
+  });
+
+  it("ferramenta de dois módulos entra uma vez só", async () => {
+    const cliente = await conectar(
+      agente(
+        new Set(["books", "promotor-vinculos", "fornecedores", "promotor"]),
+      ),
+    );
+    const nomes = (await cliente.listTools()).tools.map((tool) => tool.name);
+    expect(nomes.filter((nome) => nome === "fotos_para_aprovar")).toHaveLength(
+      1,
+    );
+    expect(nomes.filter((nome) => nome === "pedir_link_de_envio")).toHaveLength(
+      1,
+    );
+  });
+
+  it("App Promotor e Mapa de Campo vêm cada um da sua página", async () => {
+    const campo = await conectar(agente(new Set(["promotor"])));
+    const doCampo = (await campo.listTools()).tools.map((tool) => tool.name);
+    expect(doCampo).toEqual(
+      expect.arrayContaining(["enviar_foto_de_pdv", "otimizar_rota"]),
+    );
+    expect(doCampo).not.toContain("listar_equipe_de_campo");
+    expect(doCampo).not.toContain("onde_estao_os_promotores");
+
+    const mapa = await conectar(agente(new Set(["mapa-de-campo"])));
+    const doMapa = (await mapa.listTools()).tools.map((tool) => tool.name);
+    expect(doMapa).toContain("trajeto_dos_promotores");
+    expect(doMapa).not.toContain("enviar_foto_de_pdv");
+  });
+
+  it("criar_fornecedor não duplica documento", async () => {
+    chamada.mockResolvedValueOnce({
+      suppliers: [{ id: "s-1", name: "Nestlé", document: "60409075000152" }],
+    });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "criar_fornecedor",
+      arguments: { nome: "Nestle", documento: "60.409.075/0001-52" },
+    });
+    expect(chamada).toHaveBeenCalledTimes(1);
+    expect(jsonDe(resultado)).toMatchObject({ criado: false, id: "s-1" });
+  });
+
+  it("alterar vínculos acrescenta e tira sem apagar o resto", async () => {
+    chamada
+      .mockResolvedValueOnce({
+        supplierIds: ["s-1"],
+        storeIds: ["l-1", "l-2"],
+        distributorIds: ["d-1"],
+      })
+      .mockResolvedValueOnce({
+        supplierIds: ["s-1"],
+        storeIds: ["l-2"],
+        distributorIds: ["d-1"],
+      });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "alterar_vinculos_do_promotor",
+      arguments: {
+        membroId: "m-1",
+        adicionar: { industriaIds: ["de-outra-org"] },
+        remover: { lojaIds: ["l-1"] },
+      },
+    });
+    expect(chamada.mock.calls[1][1]).toEqual({
+      memberId: "m-1",
+      supplierIds: ["s-1", "de-outra-org"],
+      storeIds: ["l-2"],
+      distributorIds: ["d-1"],
+    });
+    expect(jsonDe(resultado)).toMatchObject({
+      lojas: 1,
+      idsIgnorados: ["de-outra-org"],
+    });
+  });
+
+  it("trajeto usa o dia de trabalho em Fortaleza (UTC−3)", async () => {
+    chamada.mockResolvedValue({
+      canSeeAll: true,
+      truncated: false,
+      trails: [],
+    });
+    const cliente = await conectar(agente("todas"));
+    await cliente.callTool({
+      name: "trajeto_dos_promotores",
+      arguments: { de: "2026-12-01" },
+    });
+    expect(chamada.mock.calls[0][1]).toMatchObject({
+      from: "2026-12-01T03:00:00.000Z",
+      to: "2026-12-02T02:59:59.999Z",
+    });
+  });
+
+  it("foto de PDV sem fonte (ou com duas) nem chega no banco", async () => {
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "enviar_foto_de_pdv",
+      arguments: { lojaId: "l-1", industriaId: "s-1" },
+    });
+    expect(resultado.isError).toBe(true);
+    expect(jsonDe(resultado).erro.codigo).toBe("BAD_REQUEST");
+    expect(chamada).not.toHaveBeenCalled();
+  });
 });

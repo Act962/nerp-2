@@ -84,6 +84,7 @@ export const listPhotosForApproval = base
           },
         },
         offSite: true,
+        source: true,
         // Tipo de mídia atual (categorização) — mostrado/editável no card.
         mediaTypeId: true,
         mediaType: { select: { id: true, code: true, name: true } },
@@ -118,6 +119,9 @@ export const listPhotosForApproval = base
         approvalStatus: photo.approvalStatus,
         approvalNote: photo.approvalNote,
         possibleReuse: photo.possibleReuse,
+        // Enviada por um agente de IA (MCP): sem carimbo nem GPS, e só a
+        // pessoa aprova — o agente não (ver `review-photo`).
+        viaAgente: photo.source === "AGENTE_IA",
         mediaTypeId: photo.mediaTypeId,
         mediaType: photo.mediaType,
         liked: photo.liked,

@@ -3679,6 +3679,9 @@ enum PhotoLocationStatus {
 enum PdvPhotoSource {
   APP_CAMERA
   PHONE_LIBRARY
+  // Enviada por um agente de IA pelo MCP: sem carimbo nem GPS. Entra na fila
+  // com alerta e só a pessoa aprova, na tela.
+  AGENTE_IA
 }
 
 model PdvPhoto {

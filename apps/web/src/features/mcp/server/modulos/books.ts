@@ -17,17 +17,21 @@ import { updateBook } from "@/app/router/book/update";
 import { uploadSlotPhoto } from "@/app/router/book/upload-slot-photo";
 import { createBookFolder } from "@/app/router/book-folder/create";
 import { listBookFolders } from "@/app/router/book-folder/list";
-import { listPhotosForApproval } from "@/app/router/promotor/for-approval";
-import { reviewPromotorPhotosBulk } from "@/app/router/promotor/review-photos-bulk";
 import { listSupplier } from "@/app/router/supplier/list";
 import { constructUrl } from "@/hooks/use-construct-url";
 import prisma from "@/lib/db";
 import {
-  chaveDaImagem,
-  ImagemRecusadaError,
-  linkDeEnvio,
-  TIPOS_DE_IMAGEM,
-} from "../imagem-do-agente";
+  aprovarFotosDosPromotores,
+  chaveDaFonte,
+  exigirUmaFonte,
+  DECISAO,
+  FONTE_DA_IMAGEM,
+  fotosParaAprovar,
+  META_DO_ARQUIVO,
+  pedirLinkDeEnvio,
+  resumoDaAprovacao,
+  STATUS_DO_ITEM,
+} from "./compartilhadas";
 import {
   contextoDoAgente,
   ferramenta,
@@ -38,18 +42,6 @@ import {
 // Módulo "Book de PDV": o book reúne as fotos de PDV de uma indústria num
 // período (1 página = 1 loja), passa pela aprovação das fotos e vira PDF para
 // enviar à indústria. Primeira leva: ler + criar/editar; excluir fica de fora.
-
-const STATUS_DO_ITEM = {
-  APPROVED: "aprovada",
-  REJECTED: "reprovada",
-  PENDING: "pendente",
-} as const;
-
-const DECISAO = {
-  aprovada: "APPROVED",
-  reprovada: "REJECTED",
-  pendente: "PENDING",
-} as const;
 
 /**
  * Quantos espaços de foto a página tem, pelo desenho dela. `null` quando a
@@ -564,160 +556,6 @@ const favoritarBook = ferramenta({
   },
 });
 
-// Fila de aprovação das fotos dos promotores — a aba "Aprovação" da tela de
-// books. É a ENTRADA do book automático: ele só usa foto aprovada.
-const STATUS_DA_FILA = {
-  pendentes: "PENDING",
-  aprovadas: "APPROVED",
-  reprovadas: "REJECTED",
-  todas: "ALL",
-} as const;
-
-/** O mês inteiro em UTC, o mesmo recorte do book automático. */
-function mesEmUtc(mes: number, ano: number) {
-  const de = new Date(Date.UTC(ano, mes - 1, 1));
-  const ate = new Date(Date.UTC(ano, mes, 1) - 1);
-  return { from: de.toISOString(), to: ate.toISOString() };
-}
-
-const fotosParaAprovar = ferramenta({
-  nome: "fotos_para_aprovar",
-  titulo: "Fotos dos promotores para aprovar",
-  descricao:
-    "Fila de aprovação das fotos de PDV enviadas pelos promotores (aba Aprovação da tela de books), filtrada por indústria, mês e loja. Traz alertas que pedem olho humano: sem selo, fora da loja, possível reuso de foto antiga. Mostra até 120 fotos por vez, mais os totais. Use antes do book automático para ver o que ainda está pendente.",
-  tipo: "leitura",
-  entrada: {
-    industriaId: z
-      .string()
-      .optional()
-      .describe("Id da indústria (veja listar_industrias)."),
-    mes: z.number().int().min(1).max(12).optional(),
-    ano: z.number().int().min(2000).max(2100).optional(),
-    lojaId: z.string().optional(),
-    status: z
-      .enum(["pendentes", "aprovadas", "reprovadas", "todas"])
-      .default("pendentes"),
-  },
-  executar: async (entrada, agente) => {
-    const periodo =
-      entrada.mes && entrada.ano ? mesEmUtc(entrada.mes, entrada.ano) : {};
-    const fila = await call(
-      listPhotosForApproval,
-      {
-        status: STATUS_DA_FILA[entrada.status],
-        supplierId: entrada.industriaId,
-        storeId: entrada.lojaId,
-        ...periodo,
-      },
-      { context: contextoDoAgente(agente) },
-    );
-    return {
-      totais: {
-        pendentes: fila.counts.pending,
-        aprovadas: fila.counts.approved,
-        reprovadas: fila.counts.rejected,
-      },
-      mostrando: fila.photos.length,
-      fotos: fila.photos.map((foto) => ({
-        id: foto.id,
-        loja: foto.storeName,
-        industria: foto.supplierName,
-        promotor: foto.promoterName,
-        tiradaEm: foto.capturedAt,
-        tipoDeMidia: foto.mediaType?.name ?? null,
-        status: STATUS_DO_ITEM[foto.approvalStatus],
-        observacao: foto.approvalNote,
-        alertas: [
-          ...(foto.sealMissing ? ["sem selo"] : []),
-          ...(foto.offSite ? ["fora da loja"] : []),
-          ...(foto.possibleReuse ? ["possível reuso de foto antiga"] : []),
-        ],
-        imagem: foto.photoKey ? constructUrl(foto.photoKey) || null : null,
-      })),
-      telaDeAprovacao: linkDoNerp("/books?aba=approval"),
-    };
-  },
-});
-
-const aprovarFotosDosPromotores = ferramenta({
-  nome: "aprovar_fotos_dos_promotores",
-  titulo: "Aprovar ou reprovar fotos dos promotores",
-  descricao:
-    "Aprova, reprova ou volta para pendente várias fotos da fila dos promotores de uma vez (ids de fotos_para_aprovar). Só foto aprovada entra no book automático, e books já montados e não enviados se atualizam sozinhos. Reprovar pede o motivo. Antes, liste ao usuário quais fotos e por quê — principalmente as com alerta — e espere a confirmação.",
-  tipo: "idempotente",
-  entrada: {
-    fotoIds: z.array(z.string().min(1)).min(1).max(500),
-    decisao: z.enum(["aprovada", "reprovada", "pendente"]),
-    motivo: z
-      .string()
-      .max(500)
-      .optional()
-      .describe("Obrigatório para reprovar: o promotor lê este texto."),
-  },
-  executar: async (entrada, agente) => {
-    // O promotor recebe a reprovação: sem motivo ele não sabe o que refazer.
-    if (entrada.decisao === "reprovada" && !entrada.motivo?.trim()) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: "Para reprovar, diga o motivo: o promotor lê este texto.",
-      });
-    }
-    const { count } = await call(
-      reviewPromotorPhotosBulk,
-      {
-        photoIds: entrada.fotoIds,
-        status: DECISAO[entrada.decisao],
-        note: entrada.motivo ?? null,
-      },
-      { context: contextoDoAgente(agente) },
-    );
-    // Id de outra empresa ou fora da fila é ignorado pela procedure: a
-    // diferença diz ao agente que algo não bateu.
-    return { alteradas: count, ignoradas: entrada.fotoIds.length - count };
-  },
-});
-
-// Imagem do agente para dentro do book (ver `imagem-do-agente.ts`): agente
-// local sobe por PUT; ChatGPT e claude.ai passam link público ou o arquivo da
-// conversa, que o NERP baixa com as travas de rede e guarda uma cópia.
-function recusada(erro: unknown): never {
-  if (erro instanceof ImagemRecusadaError) {
-    throw new ORPCError("BAD_REQUEST", { message: erro.message });
-  }
-  throw erro;
-}
-
-const pedirLinkDeEnvio = ferramenta({
-  nome: "pedir_link_de_envio",
-  titulo: "Link para enviar uma imagem",
-  descricao:
-    "Só para agentes que rodam no computador da pessoa e conseguem fazer um PUT HTTP (Claude Code, Codex, Cursor). Devolve um link assinado (10 minutos): envie o arquivo com PUT e o cabeçalho Content-Type indicado, e depois passe a `chave` para colocar_foto_na_pagina. No ChatGPT ou no claude.ai, NÃO use isto: passe o link ou o arquivo direto em colocar_foto_na_pagina.",
-  tipo: "escrita",
-  entrada: {
-    tipo: z.enum(TIPOS_DE_IMAGEM).describe("Tipo do arquivo."),
-    tamanhoEmBytes: z
-      .number()
-      .int()
-      .min(1)
-      .max(15 * 1024 * 1024)
-      .describe("Tamanho exato do arquivo; o PUT precisa bater com ele."),
-  },
-  executar: async (entrada, agente) => {
-    const envio = await linkDeEnvio({
-      organizationId: agente.organizationId,
-      tipo: entrada.tipo,
-      tamanhoEmBytes: entrada.tamanhoEmBytes,
-    }).catch(recusada);
-    return {
-      url: envio.url,
-      metodo: "PUT",
-      cabecalhos: { "Content-Type": entrada.tipo },
-      chave: envio.chave,
-      expiraEmSegundos: envio.expiraEmSegundos,
-      depois: "Chame colocar_foto_na_pagina com esta chave.",
-    };
-  },
-});
-
 const colocarFotoNaPagina = ferramenta({
   nome: "colocar_foto_na_pagina",
   titulo: "Colocar uma imagem numa página do book",
@@ -732,34 +570,11 @@ const colocarFotoNaPagina = ferramenta({
       .min(0)
       .max(3)
       .describe("Espaço de foto da página, a partir de 0."),
-    imagemUrl: z.string().url().optional(),
-    arquivo: z
-      .object({
-        download_url: z.string().url(),
-        file_id: z.string().optional(),
-        mime_type: z.string().optional(),
-        file_name: z.string().optional(),
-      })
-      .optional()
-      .describe(
-        "Arquivo da conversa (ChatGPT). O NERP baixa pelo download_url.",
-      ),
-    chave: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("Chave devolvida por pedir_link_de_envio, depois do PUT."),
+    ...FONTE_DA_IMAGEM,
   },
-  meta: { "openai/fileParams": ["arquivo"] },
+  meta: META_DO_ARQUIVO,
   executar: async (entrada, agente) => {
-    const fontes = [entrada.imagemUrl, entrada.arquivo, entrada.chave].filter(
-      Boolean,
-    );
-    if (fontes.length !== 1) {
-      throw new ORPCError("BAD_REQUEST", {
-        message: "Passe exatamente uma fonte: imagemUrl, arquivo ou chave.",
-      });
-    }
+    exigirUmaFonte(entrada);
     // A página é conferida ANTES de baixar: id errado ou de outra empresa
     // não deve custar download nem cota.
     const pagina = await prisma.bookPage.findFirst({
@@ -772,11 +587,7 @@ const colocarFotoNaPagina = ferramenta({
     if (!pagina) {
       throw new ORPCError("NOT_FOUND", { message: "Página não encontrada" });
     }
-    const chave = await chaveDaImagem({
-      organizationId: agente.organizationId,
-      chave: entrada.chave,
-      link: entrada.imagemUrl ?? entrada.arquivo?.download_url,
-    }).catch(recusada);
+    const chave = await chaveDaFonte(entrada, agente);
     const { itemId } = await call(
       uploadSlotPhoto,
       {
@@ -817,6 +628,7 @@ export const MODULO_BOOKS: ModuloDoMcp = {
     listarPastas,
     listarIndustrias,
     fotosParaAprovar,
+    resumoDaAprovacao,
     aprovarFotosDosPromotores,
     planejarBookAutomatico,
     gerarBookAutomatico,

@@ -117,13 +117,20 @@ function falha(codigo: string, mensagem: string): CallToolResult {
  * motivo e corrige o pedido, em vez de a conversa quebrar. Erro tipado da
  * procedure leva a mensagem dela (já em português, para a pessoa); o resto vira
  * genérico — detalhe interno não vaza para o agente.
+ *
+ * `registradas` é dividido entre os módulos: uma ferramenta compartilhada
+ * (ex.: a fila de aprovação, no Book e em Promotores) entra uma vez só — o SDK
+ * recusa nome repetido.
  */
 export function registrarModulo(
   servidor: McpServer,
   modulo: ModuloDoMcp,
   agente: AgenteAutenticado,
+  registradas: Set<string>,
 ): void {
   for (const definicao of modulo.ferramentas) {
+    if (registradas.has(definicao.nome)) continue;
+    registradas.add(definicao.nome);
     servidor.registerTool(
       definicao.nome,
       {

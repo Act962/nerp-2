@@ -36,9 +36,15 @@ export const applyPromotorSeal = base
 
     const photo = await prisma.pdvPhoto.findFirst({
       where: { id: input.photoId, organizationId: context.org.id },
-      select: { id: true, photos: true },
+      select: { id: true, photos: true, source: true },
     });
     if (!photo) throw errors.NOT_FOUND({ message: "Foto não encontrada" });
+    if (context.isAgente && input.approve && photo.source === "AGENTE_IA") {
+      throw errors.FORBIDDEN({
+        message:
+          "Foto enviada por IA só é aprovada por uma pessoa, na tela de aprovação.",
+      });
+    }
 
     await prisma.pdvPhoto.update({
       where: { id: photo.id },

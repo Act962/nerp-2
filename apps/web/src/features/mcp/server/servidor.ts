@@ -9,6 +9,12 @@ import { type AgenteAutenticado, podeAbrirPagina } from "./autenticar";
 import { registrarImportacao } from "./habilidades/importacao";
 import { registrarMapeamento } from "./habilidades/mapeamento";
 import { MODULO_BOOKS } from "./modulos/books";
+import { MODULO_FORNECEDORES } from "./modulos/fornecedores";
+import {
+  MODULO_APP_PROMOTOR,
+  MODULO_MAPA_DE_CAMPO,
+  MODULO_PROMOTORES,
+} from "./modulos/promotores";
 import {
   linkDoNerp,
   type ModuloDoMcp,
@@ -23,10 +29,16 @@ import {
 // - habilidades do banco do ERP (`habilidades/`): mapear e importar, com
 //   escopo próprio na chave.
 
-const MODULOS: readonly ModuloDoMcp[] = [MODULO_BOOKS];
+const MODULOS: readonly ModuloDoMcp[] = [
+  MODULO_BOOKS,
+  MODULO_FORNECEDORES,
+  MODULO_PROMOTORES,
+  MODULO_APP_PROMOTOR,
+  MODULO_MAPA_DE_CAMPO,
+];
 
 const INSTRUCOES_GERAIS = `Você está conectado ao NERP, ERP de varejo e trade marketing (pt-BR), em nome de uma pessoa e numa empresa dela. Você só vê e faz o que ela pode fazer na tela.
-- Responda em português e fale a língua do negócio (book, PDV, indústria, loja), não a do banco de dados.
+- Responda em português e fale a língua do negócio (book, PDV, indústria, loja, promotor), não a do banco de dados.
 - Ids vêm das ferramentas de listar: nunca invente um.
 - Antes de qualquer ferramenta que grava, mostre ao usuário o que vai mudar e espere a confirmação dele nesta conversa.
 - Os resultados trazem links para as telas do NERP: ofereça-os quando a pessoa quiser conferir ou fazer algo que você não faz (como excluir).`;
@@ -69,7 +81,7 @@ export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
     trechos.push(INSTRUCOES + (importa ? INSTRUCOES_DA_IMPORTACAO : ""));
   if (modulos.length === 0 && !mapeia) {
     trechos.push(
-      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV).",
+      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Vínculos de Promotores, App Promotor, Mapa de Campo).",
     );
   }
 
@@ -106,7 +118,10 @@ export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
       };
     },
   );
-  for (const modulo of modulos) registrarModulo(servidor, modulo, agente);
+  const registradas = new Set<string>();
+  for (const modulo of modulos) {
+    registrarModulo(servidor, modulo, agente, registradas);
+  }
   if (mapeia) registrarMapeamento(servidor, agente);
   if (importa) registrarImportacao(servidor, agente);
   return servidor;
