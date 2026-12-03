@@ -2,9 +2,13 @@ import prisma from "@/lib/db";
 import { z } from "zod";
 import { base } from "@/app/middlewares/base";
 import { requireAuthMiddleware } from "@/app/middlewares/auth";
+import { requireOrgMiddleware } from "@/app/middlewares/org";
 
 export const deleteProduct = base
   .use(requireAuthMiddleware)
+  // Sem a org e o `findFirst` escopado, qualquer usuário autenticado apagava
+  // produto de outra empresa sabendo o id (IDOR, mesmo caso de `90cd7d6`).
+  .use(requireOrgMiddleware)
   .route({
     method: "DELETE",
     summary: "Deletar um produto",
@@ -21,11 +25,10 @@ export const deleteProduct = base
       productName: z.string(),
     }),
   )
-  .handler(async ({ input, errors }) => {
-    const productExists = await prisma.product.findUnique({
-      where: {
-        id: input.productId,
-      },
+  .handler(async ({ input, context, errors }) => {
+    const productExists = await prisma.product.findFirst({
+      where: { id: input.productId, organizationId: context.org.id },
+      select: { id: true, name: true },
     });
 
     if (!productExists) {
@@ -36,7 +39,7 @@ export const deleteProduct = base
 
     await prisma.product.delete({
       where: {
-        id: input.productId,
+        id: productExists.id,
       },
     });
 
