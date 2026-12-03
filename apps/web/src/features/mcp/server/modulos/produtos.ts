@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { call, ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { createCategory } from "@/app/router/category/create";
@@ -14,6 +15,7 @@ import { listProducts } from "@/app/router/products/list";
 import { setProductThumbnail } from "@/app/router/products/set-thumbnail";
 import { updateProduct } from "@/app/router/products/update";
 import { whereDaSelecao } from "@/features/products/server/selecao-em-massa";
+import { Prisma } from "@/generated/prisma/client";
 import { ProductUnit } from "@/generated/prisma/enums";
 import { constructUrl } from "@/hooks/use-construct-url";
 import prisma from "@/lib/db";
@@ -405,18 +407,29 @@ const criarProduto = ferramenta({
   },
   executar: async (entrada, agente) => {
     const contexto = { context: contextoDoAgente(agente) };
-    for (const codigo of [entrada.codigoDeBarras, entrada.sku]) {
-      if (!codigo?.trim()) continue;
-      const { product } = await call(
-        findProductByCode,
-        { code: codigo },
-        contexto,
-      );
-      if (product) {
+    // Código de barras contra código de barras e SKU contra SKU: o
+    // `findProductByCode` do PDV casa um com o outro, e um SKU interno igual ao
+    // EAN de outro produto não é duplicata.
+    const codigoDeBarras = entrada.codigoDeBarras?.trim();
+    const sku = entrada.sku?.trim();
+    const codigos = [
+      ...(codigoDeBarras ? [{ barcode: codigoDeBarras }] : []),
+      ...(sku ? [{ sku }] : []),
+    ];
+    if (codigos.length > 0) {
+      const existente = await prisma.product.findFirst({
+        where: { organizationId: agente.organizationId, OR: codigos },
+        select: { id: true, name: true, barcode: true, sku: true },
+      });
+      if (existente) {
+        const codigo =
+          codigoDeBarras && existente.barcode === codigoDeBarras
+            ? codigoDeBarras
+            : sku;
         return {
           criado: false,
-          id: product.id,
-          nome: product.name,
+          id: existente.id,
+          nome: existente.name,
           aviso: `Já existe um produto com o código ${codigo}; nada foi criado.`,
         };
       }
@@ -481,8 +494,8 @@ const editarProduto = ferramenta({
   },
   executar: async (entrada, agente) => {
     const contexto = { context: contextoDoAgente(agente) };
-    // `products.update` tem defaults (ativo, destaque, estoque mínimo, foto):
-    // mandar só o campo novo reverteria os outros. Lê o atual e manda tudo.
+    // Lê o atual e manda tudo: o agente sempre parte do cadastro que mostrou à
+    // pessoa, e a categoria (`""` = tirar) precisa do valor gravado.
     const { product: atual } = await call(
       getProduct,
       { id: entrada.id },
@@ -623,33 +636,41 @@ async function previaDoReajuste(
     entrada.base === "custo"
       ? { AND: [where, { costPrice: { gt: 0 } }] }
       : where;
+  // O mesmo fator da procedure; o banco arredonda o numeric(10,2) com meia
+  // casa para longe do zero, sobre o valor exato — daí Decimal, e não float.
   const fator = 1 + entrada.percentual / 100;
-  const [produtos, semCusto, exemplos] = await Promise.all([
-    prisma.product.count({ where: alvo }),
+  const [alvos, semCusto] = await Promise.all([
+    prisma.product.findMany({
+      where: alvo,
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, salePrice: true, costPrice: true },
+    }),
     entrada.base === "custo"
       ? prisma.product.count({
           where: { AND: [where, { costPrice: { lte: 0 } }] },
         })
       : Promise.resolve(0),
-    prisma.product.findMany({
-      where: alvo,
-      orderBy: { name: "asc" },
-      take: 5,
-      select: { id: true, name: true, salePrice: true, costPrice: true },
-    }),
   ]);
-  const arredondar = (valor: number) => Math.round(valor * 100) / 100;
+  const ids = alvos.map((produto) => produto.id);
   return {
-    produtos,
+    ids,
+    produtos: ids.length,
     semCusto,
-    exemplos: exemplos.map((produto) => ({
+    // Impressão de QUAIS produtos entram, não só de quantos: o reajuste confere
+    // que é a mesma seleção que a pessoa viu.
+    impressao: createHash("sha256")
+      .update([...ids].sort().join(","))
+      .digest("hex")
+      .slice(0, 16),
+    exemplos: alvos.slice(0, 5).map((produto) => ({
       nome: produto.name,
       antes: Number(produto.salePrice),
-      depois: arredondar(
-        (entrada.base === "custo"
-          ? Number(produto.costPrice)
-          : Number(produto.salePrice)) * fator,
-      ),
+      depois: new Prisma.Decimal(
+        entrada.base === "custo" ? produto.costPrice : produto.salePrice,
+      )
+        .mul(fator)
+        .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP)
+        .toNumber(),
     })),
   };
 }
@@ -658,36 +679,44 @@ const preverReajusteDePreco = ferramenta({
   nome: "prever_reajuste_de_preco",
   titulo: "Prévia do reajuste de preço",
   descricao:
-    "Simula um reajuste de preço em massa SEM gravar: quantos produtos entram, quantos ficam de fora por não ter custo, e exemplos de antes/depois. Sempre chame isto e mostre ao usuário antes de reajustar_precos.",
+    "Simula um reajuste de preço em massa SEM gravar: quantos produtos entram, quantos ficam de fora por não ter custo, e exemplos de antes/depois. Devolve `impressao`, que reajustar_precos exige. Sempre chame isto e mostre ao usuário antes de reajustar_precos.",
   tipo: "leitura",
   entrada: REAJUSTE,
-  executar: async (entrada, agente) => previaDoReajuste(entrada, agente),
+  executar: async (entrada, agente) => {
+    const { ids: _ids, ...previa } = await previaDoReajuste(entrada, agente);
+    return previa;
+  },
 });
 
 const reajustarPrecos = ferramenta({
   nome: "reajustar_precos",
   titulo: "Reajustar preços em massa",
   descricao:
-    'Aplica o reajuste de preço de venda em vários produtos de uma vez. Só depois de prever_reajuste_de_preco e do "sim" do usuário, com os MESMOS parâmetros. `produtosEsperados` é o número da prévia: se a seleção mudou desde então, nada é gravado.',
+    'Aplica o reajuste de preço de venda em vários produtos de uma vez. Só depois de prever_reajuste_de_preco e do "sim" do usuário, com os MESMOS parâmetros. `impressao` é a da prévia: se a seleção mudou desde então (produto entrou ou saiu), nada é gravado.',
   tipo: "escrita",
   entrada: {
     ...REAJUSTE,
-    produtosEsperados: z.number().int().min(1),
+    impressao: z
+      .string()
+      .min(1)
+      .describe("A `impressao` devolvida pela prévia."),
   },
   executar: async (entrada, agente) => {
-    const { produtos } = await previaDoReajuste(entrada, agente);
-    if (produtos !== entrada.produtosEsperados) {
+    const { ids, produtos, semCusto, impressao } = await previaDoReajuste(
+      entrada,
+      agente,
+    );
+    if (impressao !== entrada.impressao) {
       throw new ORPCError("BAD_REQUEST", {
-        message: `A seleção tem ${produtos} produto(s), e a prévia tinha ${entrada.produtosEsperados}. Refaça a prévia e confirme de novo.`,
+        message: `A seleção mudou desde a prévia (agora são ${produtos} produto(s)). Refaça a prévia e confirme de novo.`,
       });
     }
-    const { updated, semCusto } = await call(
+    if (ids.length === 0) return { reajustados: 0, semCusto };
+    // Aplica nos ids conferidos, não no filtro: o que mudar entre a conferência
+    // e a gravação não entra.
+    const { updated } = await call(
       bulkAdjustProductPrice,
-      {
-        ...selecaoDoAgente(entrada),
-        base: entrada.base,
-        percentual: entrada.percentual,
-      },
+      { productIds: ids, base: entrada.base, percentual: entrada.percentual },
       { context: contextoDoAgente(agente) },
     );
     return { reajustados: updated, semCusto };
@@ -711,10 +740,11 @@ const ativarOuDesativarProdutos = ferramenta({
         message: "Informe ativo e/ou noCatalogoOnline.",
       });
     }
+    const produtoIds = [...new Set(entrada.produtoIds)];
     const { updated } = await call(
       bulkUpdateProducts,
       {
-        productIds: entrada.produtoIds,
+        productIds: produtoIds,
         patch: {
           isActive: entrada.ativo,
           showInCatalog: entrada.noCatalogoOnline,
@@ -724,7 +754,7 @@ const ativarOuDesativarProdutos = ferramenta({
     );
     return {
       alterados: updated,
-      ignorados: entrada.produtoIds.length - updated,
+      ignorados: produtoIds.length - updated,
     };
   },
 });
@@ -819,7 +849,7 @@ export const MODULO_PRODUTOS: ModuloDoMcp = {
 - Ache com listar_produtos ou achar_produto_por_codigo; detalhes em abrir_produto. painel_dos_produtos mostra as lacunas de cadastro (sem foto, sem SKU...).
 - criar_produto não duplica código de barras nem SKU. Para uma lista, mostre-a inteira, espere o "sim" e cadastre um por um.
 - editar_produto muda só o que for enviado; estoque não muda por ele (use o módulo Estoque). Desconto percentual sempre com data de fim.
-- Reajuste em massa: prever_reajuste_de_preco, mostre a prévia, espere o "sim", depois reajustar_precos com os mesmos parâmetros e produtosEsperados.
+- Reajuste em massa: prever_reajuste_de_preco, mostre a prévia, espere o "sim", depois reajustar_precos com os mesmos parâmetros e a impressao da prévia.
 - Antes de qualquer gravação: mostre o que vai mudar e espere a confirmação.
 - Excluir produto ou categoria não é feito por aqui: desative (ativar_ou_desativar_produtos) ou mande o link da tela.`,
   ferramentas: [

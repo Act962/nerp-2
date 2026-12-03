@@ -96,17 +96,21 @@ adaptado a Prisma + oRPC + organizações.
   desativa. Tirar uma regra de DENTRO da tabela (preço de produto, desconto de
   categoria) é edição comum e o agente faz.
 - **Reajuste em massa com prévia** (escolha do dev): `prever_reajuste_de_preco`
-  não grava; `reajustar_precos` exige `produtosEsperados` igual ao da prévia e
-  recusa se a seleção mudou no meio. A prévia lê o Prisma direto, escopada pela
+  não grava e devolve uma `impressao` (hash dos ids selecionados);
+  `reajustar_precos` exige a mesma impressão, recusa se a seleção mudou no meio
+  (não só a contagem: produto que saiu e outro que entrou) e grava nos ids
+  conferidos, não no filtro. A prévia lê o Prisma direto, escopada pela
   org e com o mesmo `whereDaSelecao` da procedure.
-- **`editar_produto` lê e manda o cadastro inteiro** — `products.update` tem
-  defaults (ativo, destaque, controla estoque, estoque mínimo) e recalcula a
-  foto principal: mandar só o campo novo reativaria um produto inativo e
-  apagaria a foto. Mesmo motivo do `editar_acao` do calendário. Estoque não
+- **`editar_produto` lê e manda o cadastro inteiro** — `products.update` tinha
+  defaults (ativo, destaque, controla estoque, estoque mínimo) e recalculava a
+  foto principal a cada chamada; isso foi corrigido na procedure (campo que não
+  vem fica como está), e a leitura antes continua como garantia. Mesmo motivo
+  do `editar_acao` do calendário. Estoque não
   muda por ele: só pelas ferramentas do Estoque, que deixam movimento.
 - **Categoria e fornecedor conferidos pela org no agente** — `products.create`
-  e `products.update` gravam `categoryId`/`supplierId` sem conferir a empresa;
-  o módulo confere antes. A procedure continua sem essa trava (ver pendência).
+  e `products.update` gravavam `categoryId`/`supplierId` sem conferir a
+  empresa; hoje as duas conferem (o create em `createProductForOrg`, que vale
+  também para a importação), e o módulo confere antes de chamar.
 
 ---
 
@@ -190,8 +194,14 @@ adaptado a Prisma + oRPC + organizações.
   tinha `requireOrgMiddleware`; apagavam por id sem conferir a empresa (a de
   categoria procurava um PRODUTO com o id, sem `await`). Agora
   `findFirst({ id, organizationId })` antes de apagar.
-- [ ] **`products.create`/`update` sem conferir categoria e fornecedor** — um id
-  de outra org entra na FK. O agente já confere; a tela não.
+- [x] **`products.create`/`update` sem conferir categoria e fornecedor** — um id
+  de outra org entrava na FK. Agora `findFirst({ id, organizationId })` nas
+  duas.
+- [x] **`products.update` parcial revertia campos** — os `.default()` de ativo,
+  destaque, controla estoque e estoque mínimo viraram `.optional()`, e a foto
+  principal só é recalculada quando a foto ou a galeria vêm.
+- [x] **Excluir produto com histórico dava 500** — o P2003 (FK `Restrict`)
+  vira BAD_REQUEST pedindo para desativar.
 - [ ] **`stock.list`** — o filtro de data aplica em `createdBy.createdAt` (a
   data de criação do USUÁRIO, não do movimento), `name` é ignorado, `offset`
   padrão 0 vira `skip` negativo e há um `console.log(input)`. O agente só usa

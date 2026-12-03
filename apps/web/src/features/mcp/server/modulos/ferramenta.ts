@@ -29,10 +29,12 @@ export interface Ferramenta<Entrada extends z.ZodRawShape> {
    * `openai/fileParams`, que faz o ChatGPT mandar o arquivo da conversa.
    */
   meta?: Record<string, unknown>;
-  executar: (
+  // Método (não propriedade) de propósito: assim a lista do módulo aceita
+  // ferramentas com entradas diferentes sem cair em `any`.
+  executar(
     entrada: z.infer<z.ZodObject<Entrada>>,
     agente: AgenteAutenticado,
-  ) => Promise<unknown>;
+  ): Promise<unknown>;
 }
 
 /** Ajuda a inferir o tipo da entrada sem repetir o genérico em cada módulo. */
@@ -48,8 +50,7 @@ export interface ModuloDoMcp {
   pagina: string;
   /** Trecho das instruções do servidor que explica o módulo ao agente. */
   instrucoes: string;
-  // biome-ignore lint/suspicious/noExplicitAny: cada ferramenta tem a própria entrada; a lista as mistura
-  ferramentas: Ferramenta<any>[];
+  ferramentas: Ferramenta<z.ZodRawShape>[];
 }
 
 const ANOTACOES: Record<TipoDeFerramenta, ToolAnnotations> = {

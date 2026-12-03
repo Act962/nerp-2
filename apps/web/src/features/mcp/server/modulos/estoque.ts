@@ -88,7 +88,7 @@ const registrarEntradaDeEstoque = ferramenta({
   tipo: "escrita",
   entrada: {
     produtoId: idDoProduto,
-    quantidade: z.number().min(1),
+    quantidade: z.number().positive(),
     tipo: z.enum(["entrada", "compra", "devolucao"]).default("entrada"),
     observacao: z.string().optional(),
   },
@@ -115,7 +115,7 @@ const registrarSaidaDeEstoque = ferramenta({
   tipo: "escrita",
   entrada: {
     produtoId: idDoProduto,
-    quantidade: z.number().min(1),
+    quantidade: z.number().positive(),
     tipo: z.enum(["saida", "perda"]).default("saida"),
     observacao: z.string().optional(),
   },

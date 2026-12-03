@@ -1,5 +1,5 @@
 import "server-only";
-import { call } from "@orpc/server";
+import { call, ORPCError } from "@orpc/server";
 import dayjs from "dayjs";
 import { z } from "zod";
 import type {
@@ -137,6 +137,12 @@ const agendaDoPeriodo = ferramenta({
   executar: async (entrada, agente) => {
     const de = entrada.de ?? hojeNoFuso();
     const ate = entrada.ate ?? dayjs(de).add(6, "day").format("YYYY-MM-DD");
+    // Período invertido voltaria vazio, e o agente leria "não há nada".
+    if (ate < de) {
+      throw new ORPCError("BAD_REQUEST", {
+        message: `O período termina (${ate}) antes de começar (${de}). Informe \`de\` e \`ate\` na ordem certa.`,
+      });
+    }
     const contexto = { context: contextoDoAgente(agente) };
     const [agenda, opcoes] = await Promise.all([
       call(

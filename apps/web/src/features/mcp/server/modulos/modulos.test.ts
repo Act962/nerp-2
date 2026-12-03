@@ -25,7 +25,7 @@ vi.mock("@orpc/server", async (original) => ({
 // categoria e fornecedor da empresa) — o resto passa pelas procedures.
 const { banco } = vi.hoisted(() => ({
   banco: {
-    product: { count: vi.fn(), findMany: vi.fn() },
+    product: { count: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     category: { findFirst: vi.fn() },
     supplier: { findFirst: vi.fn() },
   },
@@ -83,6 +83,7 @@ describe("módulos do MCP", () => {
     chamada.mockReset();
     banco.product.count.mockReset();
     banco.product.findMany.mockReset();
+    banco.product.findFirst.mockReset();
     banco.category.findFirst.mockReset();
     banco.supplier.findFirst.mockReset();
   });
@@ -660,8 +661,11 @@ describe("módulos do MCP", () => {
   });
 
   it("criar_produto não duplica código de barras", async () => {
-    chamada.mockResolvedValueOnce({
-      product: { id: "p-1", name: "Café 500g" },
+    banco.product.findFirst.mockResolvedValue({
+      id: "p-1",
+      name: "Café 500g",
+      barcode: "7890000000001",
+      sku: null,
     });
     const cliente = await conectar(agente("todas"));
     const resultado = await cliente.callTool({
@@ -673,36 +677,108 @@ describe("módulos do MCP", () => {
       },
     });
     expect(jsonDe(resultado)).toMatchObject({ criado: false, id: "p-1" });
-    expect(chamada).toHaveBeenCalledTimes(1);
+    expect(chamada).not.toHaveBeenCalled();
+  });
+
+  it("criar_produto procura o SKU só entre SKUs", async () => {
+    banco.product.findFirst.mockResolvedValue(null);
+    chamada.mockResolvedValueOnce({ id: "p-2", name: "Café" });
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "criar_produto",
+      arguments: { nome: "Café", precoDeVenda: 20, sku: "1234" },
+    });
+    expect(jsonDe(resultado)).toMatchObject({ criado: true, id: "p-2" });
+    expect(banco.product.findFirst.mock.calls[0][0].where).toEqual({
+      organizationId: "org-1",
+      OR: [{ sku: "1234" }],
+    });
   });
 
   it("reajustar_precos não grava se a seleção mudou desde a prévia", async () => {
-    banco.product.count.mockResolvedValue(7);
-    banco.product.findMany.mockResolvedValue([]);
+    const produto = (id: string) => ({
+      id,
+      name: id,
+      salePrice: 10,
+      costPrice: 5,
+    });
+    const argumentos = {
+      todos: true,
+      categorias: ["cafes"],
+      base: "venda",
+      percentual: 5,
+    };
     const cliente = await conectar(agente("todas"));
+    banco.product.findMany.mockResolvedValueOnce([
+      produto("p-1"),
+      produto("p-2"),
+    ]);
+    const previa = jsonDe(
+      await cliente.callTool({
+        name: "prever_reajuste_de_preco",
+        arguments: argumentos,
+      }),
+    );
+    // Mesma contagem, outro produto: p-2 saiu da categoria e p-3 entrou.
+    banco.product.findMany.mockResolvedValueOnce([
+      produto("p-1"),
+      produto("p-3"),
+    ]);
     const resultado = await cliente.callTool({
       name: "reajustar_precos",
-      arguments: {
-        todos: true,
-        categorias: ["cafes"],
-        base: "venda",
-        percentual: 5,
-        produtosEsperados: 5,
-      },
+      arguments: { ...argumentos, impressao: previa.impressao },
     });
     expect(resultado.isError).toBe(true);
-    expect(jsonDe(resultado).erro.mensagem).toContain("7 produto");
+    expect(jsonDe(resultado).erro.mensagem).toContain("mudou");
     expect(chamada).not.toHaveBeenCalled();
-    expect(banco.product.count.mock.calls[0][0].where).toMatchObject({
+    expect(banco.product.findMany.mock.calls[0][0].where).toMatchObject({
       organizationId: "org-1",
       category: { slug: { in: ["cafes"] } },
     });
   });
 
+  it("reajustar_precos grava nos ids conferidos na prévia", async () => {
+    banco.product.findMany.mockResolvedValue([
+      { id: "p-1", name: "Café", salePrice: 10, costPrice: 5 },
+    ]);
+    chamada.mockResolvedValueOnce({ updated: 1, semCusto: 0 });
+    const argumentos = { todos: true, base: "venda", percentual: 5 };
+    const cliente = await conectar(agente("todas"));
+    const previa = jsonDe(
+      await cliente.callTool({
+        name: "prever_reajuste_de_preco",
+        arguments: argumentos,
+      }),
+    );
+    const resultado = await cliente.callTool({
+      name: "reajustar_precos",
+      arguments: { ...argumentos, impressao: previa.impressao },
+    });
+    expect(jsonDe(resultado)).toEqual({ reajustados: 1, semCusto: 0 });
+    expect(chamada.mock.calls[0][1]).toEqual({
+      productIds: ["p-1"],
+      base: "venda",
+      percentual: 5,
+    });
+  });
+
+  it("prever_reajuste_de_preco arredonda como o banco (meia casa para cima)", async () => {
+    banco.product.findMany.mockResolvedValue([
+      { id: "p-1", name: "Bala", salePrice: 1.005, costPrice: 0 },
+    ]);
+    const cliente = await conectar(agente("todas"));
+    const resultado = await cliente.callTool({
+      name: "prever_reajuste_de_preco",
+      arguments: { produtoIds: ["p-1"], base: "venda", percentual: 100 },
+    });
+    expect(jsonDe(resultado).exemplos[0].depois).toBe(2.01);
+  });
+
   it("prever_reajuste_de_preco mostra antes e depois sem gravar", async () => {
-    banco.product.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    banco.product.count.mockResolvedValueOnce(1);
     banco.product.findMany.mockResolvedValue([
       { id: "p-1", name: "Café", salePrice: 20, costPrice: 12 },
+      { id: "p-2", name: "Chá", salePrice: 8, costPrice: 4 },
     ]);
     const cliente = await conectar(agente("todas"));
     const resultado = await cliente.callTool({
@@ -716,7 +792,11 @@ describe("módulos do MCP", () => {
     expect(jsonDe(resultado)).toEqual({
       produtos: 2,
       semCusto: 1,
-      exemplos: [{ nome: "Café", antes: 20, depois: 18 }],
+      impressao: expect.stringMatching(/^[0-9a-f]{16}$/),
+      exemplos: [
+        { nome: "Café", antes: 20, depois: 18 },
+        { nome: "Chá", antes: 8, depois: 6 },
+      ],
     });
     expect(chamada).not.toHaveBeenCalled();
   });
