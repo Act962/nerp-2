@@ -31,9 +31,21 @@ export const reviewPromotorPhoto = base
 
     const photo = await prisma.pdvPhoto.findFirst({
       where: { id: input.photoId, organizationId: context.org.id },
-      select: { id: true },
+      select: { id: true, source: true },
     });
     if (!photo) throw errors.NOT_FOUND({ message: "Foto não encontrada" });
+    // Foto que um agente de IA enviou só é aprovada por gente, na tela: senão
+    // o agente fabricaria e aprovaria a própria prova de campo.
+    if (
+      context.isAgente &&
+      input.status === "APPROVED" &&
+      photo.source === "AGENTE_IA"
+    ) {
+      throw errors.FORBIDDEN({
+        message:
+          "Foto enviada por IA só é aprovada por uma pessoa, na tela de aprovação.",
+      });
+    }
 
     const reviewing = input.status !== "PENDING";
     await prisma.pdvPhoto.update({

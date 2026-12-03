@@ -13,6 +13,12 @@ export type BaseContext = {
   deviceOrg?: Organization;
   deviceUser?: User;
   deviceScopes?: string[];
+  // Agente de IA pelo MCP (`features/mcp`). Age como a pessoa que o conectou,
+  // na org da conexão. O que ele alcança é decidido no MCP: cada ferramenta é
+  // uma procedure escolhida a dedo, de um módulo que o membro pode abrir.
+  isAgente?: true;
+  agenteOrg?: Organization;
+  agenteUser?: User;
 };
 
 export const base = os.$context<BaseContext>().errors({

@@ -1,44 +1,201 @@
 import "server-only";
-import { verifyDeviceAuth } from "@/lib/device-auth-verify";
-import { podeMapearBanco } from "@/features/mapeamento-banco/server/acesso";
 import {
+  createLocalJWKSet,
+  errors as erroDoJose,
+  type JSONWebKeySet,
+  jwtVerify,
+} from "jose";
+import type { Organization, User } from "@/generated/prisma/client";
+import { podeMapearBanco } from "@/features/mapeamento-banco/server/acesso";
+import { auth } from "@/lib/auth";
+import prisma from "@/lib/db";
+import { verifyDeviceAuth } from "@/lib/device-auth-verify";
+import { hasFullAccess } from "@/lib/permissions";
+import {
+  CAMINHO_DO_MCP,
+  ESCOPO_MODULOS,
   ESCOPOS_DO_MCP,
   type EscopoDoMcp,
   PLATAFORMA_DO_AGENTE,
 } from "../escopos";
 
+export type CredencialDoAgente =
+  | { tipo: "conexao"; clientId: string }
+  | { tipo: "chave"; tokenId: string };
+
 export interface AgenteAutenticado {
   organizationId: string;
-  usuario: { id: string; email: string; name: string };
-  tokenId: string;
-  /** Escopos do token que o usuário AINDA tem direito de exercer. */
+  org: Organization;
+  usuario: User;
+  credencial: CredencialDoAgente;
+  /** Escopos que a credencial concede e que o usuário AINDA pode exercer. */
   habilidades: EscopoDoMcp[];
+  /**
+   * Páginas do NERP que o membro abre — decide quais módulos do MCP ele
+   * ganha. `"todas"` para owner/admin, como no resto do app.
+   */
+  paginas: ReadonlySet<string> | "todas";
 }
 
 export type Autenticacao =
   | { ok: true; agente: AgenteAutenticado }
-  | { ok: false; status: 401 | 403; motivo: string };
+  | { ok: false; status: 401 | 403; motivo: string; tokenInvalido: boolean };
+
+const ORIGEM = (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(
+  /\/$/,
+  "",
+);
+const EMISSOR = `${ORIGEM}/api/auth`;
+const RECURSO = `${ORIGEM}${CAMINHO_DO_MCP}`;
+
+const MOTIVO_DO_401 =
+  "Credencial ausente, inválida ou desconectada. Conecte de novo o agente ou crie uma chave em Configurações › Agentes de IA.";
 
 function ehEscopoDoMcp(escopo: string): escopo is EscopoDoMcp {
   return (ESCOPOS_DO_MCP as readonly string[]).includes(escopo);
 }
 
-/**
- * Quem está chamando o MCP e o que pode fazer. O token só diz quais
- * habilidades foram concedidas; cada uma é reconferida com a regra da
- * feature a cada chamada — tirar a pessoa da equipe ou da org derruba o agente
- * dela na hora, sem precisar revogar o token.
- */
-export async function autenticarAgente(
-  request: Request,
-): Promise<Autenticacao> {
+function pareceJwt(token: string): boolean {
+  return token.split(".").length === 3;
+}
+
+// As chaves de assinatura moram no próprio Better Auth (plugin `jwt`): lidas
+// em processo, sem HTTP, e guardadas 5 min. Chave desconhecida força uma
+// releitura antes de recusar — é o que acontece logo depois de uma rotação.
+let jwksEmCache: {
+  chaves: ReturnType<typeof createLocalJWKSet>;
+  ate: number;
+} | null = null;
+
+async function chavesDeAssinatura(forcar = false) {
+  if (!forcar && jwksEmCache && jwksEmCache.ate > Date.now()) {
+    return jwksEmCache.chaves;
+  }
+  const jwks = (await auth.api.getJwks()) as JSONWebKeySet;
+  jwksEmCache = {
+    chaves: createLocalJWKSet(jwks),
+    ate: Date.now() + 5 * 60_000,
+  };
+  return jwksEmCache.chaves;
+}
+
+async function verificarJwt(token: string) {
+  const opcoes = { issuer: EMISSOR, audience: RECURSO };
+  try {
+    return (await jwtVerify(token, await chavesDeAssinatura(), opcoes)).payload;
+  } catch (erro) {
+    if (!(erro instanceof erroDoJose.JWKSNoMatchingKey)) return null;
+    try {
+      return (await jwtVerify(token, await chavesDeAssinatura(true), opcoes))
+        .payload;
+    } catch {
+      return null;
+    }
+  }
+}
+
+async function paginasDoMembro(
+  organizationId: string,
+  userId: string,
+): Promise<AgenteAutenticado["paginas"] | null> {
+  const membro = await prisma.member.findFirst({
+    where: { organizationId, userId },
+    select: { role: true, permissions: true },
+  });
+  if (!membro) return null;
+  return hasFullAccess(membro.role) ? "todas" : new Set(membro.permissions);
+}
+
+/** Carimba o "último uso" da conexão no máximo uma vez por minuto. */
+async function carimbarUso(
+  userId: string,
+  clientId: string,
+  organizationId: string,
+) {
+  const agora = new Date();
+  const umMinutoAtras = new Date(agora.getTime() - 60_000);
+  const chave = { userId, clientId, organizationId };
+  const atualizados = await prisma.agentConnectionUsage.updateMany({
+    where: { ...chave, lastUsedAt: { lt: umMinutoAtras } },
+    data: { lastUsedAt: agora },
+  });
+  if (atualizados.count > 0) return;
+  await prisma.agentConnectionUsage
+    .create({ data: { ...chave, lastUsedAt: agora } })
+    .catch(() => {
+      // Já existe e foi usado há menos de um minuto: nada a fazer.
+    });
+}
+
+async function porConexao(token: string): Promise<Autenticacao> {
+  const claims = await verificarJwt(token);
+  const userId = typeof claims?.sub === "string" ? claims.sub : null;
+  const clientId =
+    typeof claims?.client_id === "string"
+      ? claims.client_id
+      : typeof claims?.azp === "string"
+        ? claims.azp
+        : null;
+  const organizationId = typeof claims?.org === "string" ? claims.org : null;
+  if (!userId || !clientId || !organizationId) {
+    return {
+      ok: false,
+      status: 401,
+      motivo: MOTIVO_DO_401,
+      tokenInvalido: true,
+    };
+  }
+
+  // JWT não se revoga: "Desconectar" apaga o consentimento, e é ele que se
+  // confere aqui a cada chamada.
+  const [consentimento, usuario, org, paginas] = await Promise.all([
+    prisma.oauthConsent.findFirst({
+      where: { userId, clientId, referenceId: organizationId },
+      select: { id: true },
+    }),
+    prisma.user.findUnique({ where: { id: userId } }),
+    prisma.organization.findUnique({ where: { id: organizationId } }),
+    paginasDoMembro(organizationId, userId),
+  ]);
+  if (!consentimento || !usuario || !org) {
+    return {
+      ok: false,
+      status: 401,
+      motivo: MOTIVO_DO_401,
+      tokenInvalido: true,
+    };
+  }
+  if (!paginas) {
+    return {
+      ok: false,
+      status: 403,
+      motivo: "Você não faz mais parte desta empresa no NERP.",
+      tokenInvalido: false,
+    };
+  }
+  void carimbarUso(userId, clientId, organizationId).catch(() => {});
+
+  return {
+    ok: true,
+    agente: {
+      organizationId,
+      org,
+      usuario,
+      credencial: { tipo: "conexao", clientId },
+      habilidades: [ESCOPO_MODULOS],
+      paginas,
+    },
+  };
+}
+
+async function porChave(request: Request): Promise<Autenticacao> {
   const principal = await verifyDeviceAuth(request);
   if (!principal) {
     return {
       ok: false,
       status: 401,
-      motivo:
-        "Token ausente, inválido ou revogado. Gere um em Integrações › Banco de dados › Agente de IA.",
+      motivo: MOTIVO_DO_401,
+      tokenInvalido: true,
     };
   }
   // Token de caixa do desktop não vira agente, mesmo sendo um `Device` válido.
@@ -47,27 +204,37 @@ export async function autenticarAgente(
       ok: false,
       status: 403,
       motivo: "Este token é de um terminal, não de um agente de IA.",
+      tokenInvalido: false,
+    };
+  }
+  const paginas = await paginasDoMembro(principal.org.id, principal.user.id);
+  if (!paginas) {
+    return {
+      ok: false,
+      status: 401,
+      motivo: MOTIVO_DO_401,
+      tokenInvalido: true,
     };
   }
 
-  const usuario = {
-    id: principal.user.id,
-    email: principal.user.email,
-    name: principal.user.name,
-  };
+  // Mapear e importar o banco do ERP têm portão próprio (equipe interna +
+  // admin da org); os módulos seguem a permissão de página, no servidor.
   const habilidades: EscopoDoMcp[] = [];
-  // Mapear e importar têm hoje o mesmo portão (equipe interna + admin da
-  // org); continuam escopos separados para o token decidir se pode gravar.
-  const podeUsarOBanco = await podeMapearBanco(principal.org.id, usuario);
-  for (const escopo of principal.scopes.filter(ehEscopoDoMcp)) {
-    if (podeUsarOBanco) habilidades.push(escopo);
+  const escopos = principal.scopes.filter(ehEscopoDoMcp);
+  const pedeBanco = escopos.some((escopo) => escopo !== ESCOPO_MODULOS);
+  const podeUsarOBanco = pedeBanco
+    ? await podeMapearBanco(principal.org.id, principal.user)
+    : false;
+  for (const escopo of escopos) {
+    if (escopo === ESCOPO_MODULOS || podeUsarOBanco) habilidades.push(escopo);
   }
   if (habilidades.length === 0) {
     return {
       ok: false,
       status: 403,
       motivo:
-        "O dono deste token não tem mais acesso a nenhuma habilidade do MCP nesta organização.",
+        "O dono desta chave não tem mais acesso a nenhuma habilidade do MCP nesta organização.",
+      tokenInvalido: false,
     };
   }
 
@@ -75,9 +242,40 @@ export async function autenticarAgente(
     ok: true,
     agente: {
       organizationId: principal.org.id,
-      usuario,
-      tokenId: principal.device.id,
+      org: principal.org,
+      usuario: principal.user,
+      credencial: { tipo: "chave", tokenId: principal.device.id },
       habilidades,
+      paginas,
     },
   };
+}
+
+/**
+ * Quem está chamando o MCP e o que pode fazer. Dois jeitos de entrar, um só
+ * agente: o token OAuth de uma conexão (ChatGPT, Claude…) ou uma chave de
+ * acesso. A cada chamada se reconfere que a conexão existe e que a pessoa
+ * continua na empresa — tirar alguém da equipe derruba o agente na hora.
+ */
+export async function autenticarAgente(
+  request: Request,
+): Promise<Autenticacao> {
+  const cabecalho = request.headers.get("authorization") ?? "";
+  const token = /^Bearer\s+(.+)$/i.exec(cabecalho)?.[1]?.trim();
+  if (!token) {
+    return {
+      ok: false,
+      status: 401,
+      motivo: MOTIVO_DO_401,
+      tokenInvalido: false,
+    };
+  }
+  return pareceJwt(token) ? porConexao(token) : porChave(request);
+}
+
+export function podeAbrirPagina(
+  agente: AgenteAutenticado,
+  pagina: string,
+): boolean {
+  return agente.paginas === "todas" || agente.paginas.has(pagina);
 }

@@ -90,6 +90,23 @@ export async function createProductForOrg(
   // Slug já em uso na org: garante unicidade com timestamp.
   const finalSlug = existingProduct ? `${baseSlug}-${Date.now()}` : baseSlug;
 
+  // Aqui, e não no procedure, para valer também na importação e no espelho
+  // do ERP: id de categoria/fornecedor de outra empresa não entra.
+  if (input.categoryId) {
+    const category = await prisma.category.findFirst({
+      where: { id: input.categoryId, organizationId: orgId },
+      select: { id: true },
+    });
+    if (!category) throw new ProductCreationError("Categoria não encontrada");
+  }
+  if (input.supplierId) {
+    const supplier = await prisma.supplier.findFirst({
+      where: { id: input.supplierId, organizationId: orgId },
+      select: { id: true },
+    });
+    if (!supplier) throw new ProductCreationError("Indústria não encontrada");
+  }
+
   if (input.sku) {
     const existingSku = await prisma.product.findFirst({
       where: { organizationId: orgId, sku: input.sku },

@@ -7,8 +7,8 @@ import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 
 // Baixa a imagem de uma URL (varredura da web) e grava como thumbnail do
-// produto NO BANCO. Reusa `uploadImageFromUrl` (valida content-type/tamanho/
-// timeout + sobe pro R2). Multi-tenant: valida o produto pela org.
+// produto NO BANCO. Reusa `uploadImageFromUrl` (travas de SSRF, tipo pelo
+// conteúdo, tamanho e tempo + sobe pro R2 sob o prefixo da org). Multi-tenant: valida o produto pela org.
 export const setProductThumbnailFromUrl = base
   .use(requireAuthMiddleware)
   .use(requireOrgMiddleware)
@@ -36,7 +36,7 @@ export const setProductThumbnailFromUrl = base
     });
     if (!product) throw errors.NOT_FOUND({ message: "Produto não encontrado" });
 
-    const key = await uploadImageFromUrl(input.url);
+    const key = await uploadImageFromUrl(input.url, context.org.id);
     if (!key) {
       throw errors.BAD_REQUEST({
         message: "Não foi possível baixar a imagem dessa URL.",

@@ -1,3 +1,4 @@
+import { oauthProviderClient } from "@better-auth/oauth-provider/client";
 import {
   anonymousClient,
   organizationClient,
@@ -5,5 +6,7 @@ import {
 import { createAuthClient } from "better-auth/react";
 
 export const authClient = createAuthClient({
-  plugins: [organizationClient(), anonymousClient()],
+  // `oauthProviderClient` só age nas telas do OAuth dos agentes: anexa o
+  // pedido assinado da URL às chamadas de consentimento e de continuar.
+  plugins: [organizationClient(), anonymousClient(), oauthProviderClient()],
 });

@@ -1,4 +1,5 @@
 import prisma from "@/lib/db";
+import { Prisma } from "@/generated/prisma/client";
 import { requireMemberPermission } from "@/lib/org-access";
 import { z } from "zod";
 import { base } from "@/app/middlewares/base";
@@ -43,11 +44,21 @@ export const deleteProduct = base
       });
     }
 
-    await prisma.product.delete({
-      where: {
-        id: input.productId,
-      },
-    });
+    try {
+      await prisma.product.delete({ where: { id: productExists.id } });
+    } catch (error) {
+      // Venda e outros vínculos com `onDelete: Restrict` seguram o produto.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw errors.BAD_REQUEST({
+          message:
+            "Este produto tem histórico (vendas ou outros registros) e não pode ser excluído. Desative-o.",
+        });
+      }
+      throw error;
+    }
 
     return {
       productId: productExists.id,

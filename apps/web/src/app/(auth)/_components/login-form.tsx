@@ -67,6 +67,12 @@ export function LoginForm({
       {
         onSuccess: () => {
           toast.success("Login realizado com sucesso");
+          // Destino de API (a autorização de um agente de IA) não é página do
+          // app: o roteador do Next tentaria buscá-la como RSC.
+          if (redirectTo.startsWith("/api/")) {
+            window.location.assign(redirectTo);
+            return;
+          }
           router.push(redirectTo);
           // Invalida o Router Cache: o destino (ex.: /accept-invitation) é um
           // Server Component que lê a sessão; sem isto o Next reexibe a versão

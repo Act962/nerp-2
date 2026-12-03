@@ -27,7 +27,7 @@ export const registerEntry = base
           MovementType.DEVOLUCAO,
         ])
         .default(MovementType.ENTRADA),
-      quantity: z.number().min(1),
+      quantity: z.number().positive(),
       productId: z.string(),
       description: z
         .string()

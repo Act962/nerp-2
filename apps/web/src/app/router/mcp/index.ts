@@ -1,4 +1,11 @@
 import {
+  criarChaveDeAgente,
+  desconectarAgente,
+  listarAgentes,
+  resumoDaConexao,
+  revogarChaveDeAgente,
+} from "./agentes";
+import {
   alterarImportacaoDoToken,
   criarTokenDoMcp,
   listarTokensDoMcp,
@@ -11,5 +18,12 @@ export const mcpRoutes = {
     criar: criarTokenDoMcp,
     revogar: revogarTokenDoMcp,
     alterarImportacao: alterarImportacaoDoToken,
+  },
+  agentes: {
+    resumoDaConexao,
+    listar: listarAgentes,
+    desconectar: desconectarAgente,
+    criarChave: criarChaveDeAgente,
+    revogarChave: revogarChaveDeAgente,
   },
 };

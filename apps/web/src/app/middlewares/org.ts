@@ -29,6 +29,15 @@ export const requireOrgMiddleware = base.middleware(
       });
     }
 
+    if (context.isAgente && context.agenteOrg) {
+      const org = {
+        ...context.agenteOrg,
+        members: [],
+        invitations: [],
+      } as unknown as FullOrganization;
+      return next({ context: { org } });
+    }
+
     const organization = await auth.api.getFullOrganization({
       headers: context.headers,
     });

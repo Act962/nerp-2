@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Aperture,
+  Bell,
   Warehouse,
   Orbit,
   BookImage,
@@ -46,8 +47,11 @@ import {
   Map as MapIcon,
   MapPinned,
   Megaphone,
+  Monitor,
   MonitorDown,
   MonitorPlay,
+  Moon,
+  Palette,
   PackagePlus,
   Package,
   MessageCircle,
@@ -60,6 +64,7 @@ import {
   Settings,
   ShoppingCart,
   Store,
+  Sun,
   Tag,
   Tags,
   Ticket,
@@ -77,7 +82,12 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { usePathname, useRouter } from "next/navigation";
@@ -92,6 +102,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Skeleton } from "./ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
+import { useAvisos } from "@/features/astro/hooks/use-avisos";
 import type { ActiveOrganization } from "@/lib/auth-types";
 import { constructUrl } from "@/hooks/use-construct-url";
 import Image from "next/image";
@@ -894,10 +906,32 @@ function SubItem({
   );
 }
 
+const TEMAS = [
+  { value: "light", label: "Claro", icon: Sun },
+  { value: "dark", label: "Escuro", icon: Moon },
+  { value: "system", label: "Sistema", icon: Monitor },
+] as const;
+
 function NavUser() {
   const router = useRouter();
+  const { isMobile } = useSidebar();
+  const { theme, setTheme } = useTheme();
 
   const { data: session, isPending } = authClient.useSession();
+  const { data: avisos } = useAvisos();
+  const naoLidos = avisos?.naoLidos ?? 0;
+
+  // Mesma consulta da sidebar (cache compartilhado). Só esconde Configurações
+  // quando o member carregou e de fato não tem a chave: se a consulta falhar,
+  // o item fica — é por aqui que o usuário se recupera, e a página se guarda
+  // sozinha com requirePermission.
+  const { data: currentMember } = useQuery(
+    orpc.members.getCurrent.queryOptions({ input: {} }),
+  );
+  const podeConfigurar =
+    !currentMember ||
+    hasFullAccess(currentMember.role) ||
+    (currentMember.permissions ?? []).includes("configuracoes");
 
   if (isPending) {
     return <Skeleton className="h-10 w-full" />;
@@ -948,7 +982,7 @@ function NavUser() {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
-            side={"right"}
+            side={isMobile ? "bottom" : "right"}
             align="end"
             sideOffset={12}
           >
@@ -979,6 +1013,51 @@ function NavUser() {
                 </div>
               </div>
             </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {podeConfigurar && (
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <Link href="/configuracoes">
+                    <Settings className="size-4" />
+                    Configurações
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem asChild className="cursor-pointer">
+                <Link href="/configuracoes/avisos">
+                  <Bell className="size-4" />
+                  Notificações
+                  {naoLidos > 0 && (
+                    <span className="ml-auto flex min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[10px] font-bold leading-5 text-white">
+                      {naoLidos > 99 ? "99+" : naoLidos}
+                    </span>
+                  )}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="cursor-pointer gap-2">
+                  <Palette className="size-4 text-muted-foreground" />
+                  Tema
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={theme}
+                    onValueChange={setTheme}
+                  >
+                    {TEMAS.map(({ value, label, icon: Icon }) => (
+                      <DropdownMenuRadioItem
+                        key={value}
+                        value={value}
+                        className="cursor-pointer"
+                      >
+                        <Icon className="size-4" />
+                        {label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem

@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Dependencias } from "@/features/mapeamento-banco/application/dependencias";
+import type { Organization, User } from "@/generated/prisma/client";
 import {
   PCPEDC,
   PCPEDI,
@@ -88,9 +89,11 @@ vi.mock("@/features/mapeamento-banco/server/compor", () => ({
 function agente(habilidades: EscopoDoMcp[]): AgenteAutenticado {
   return {
     organizationId: "org-1",
-    usuario: { id: "u-1", email: "dev@nasaerp.com", name: "Dev" },
-    tokenId: "t-1",
+    org: { id: "org-1", name: "Org" } as Organization,
+    usuario: { id: "u-1", email: "dev@nasaerp.com", name: "Dev" } as User,
+    credencial: { tipo: "chave", tokenId: "t-1" },
     habilidades,
+    paginas: "todas",
   };
 }
 
@@ -116,6 +119,7 @@ describe("servidor MCP do NERP", () => {
   it("expõe as ferramentas da habilidade de mapeamento", async () => {
     const { tools } = await cliente.listTools();
     expect(tools.map((tool) => tool.name)).toEqual([
+      "conta_conectada",
       "conexao_do_banco",
       "tipos_do_nerp",
       "listar_tabelas",
@@ -205,9 +209,10 @@ describe("servidor MCP do NERP", () => {
     }
   });
 
-  it("sem habilidade, não expõe ferramenta nenhuma", async () => {
+  it("sem habilidade, só diz quem está conectado", async () => {
     const semNada = await conectar([]);
-    await expect(semNada.listTools()).rejects.toThrow();
+    const { tools } = await semNada.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual(["conta_conectada"]);
   });
 
   it("sem o escopo de importação, não oferece gravar no NERP", async () => {

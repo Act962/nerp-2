@@ -49,7 +49,11 @@ export function middleware(request: NextRequest) {
     // Entrada sem cadastro e vínculo da conta de teste: telas de topo, sem
     // organização por trás — abrir por um subdomínio não pode reescrevê-las.
     pathname.startsWith("/comecar") ||
-    pathname.startsWith("/vincular-conta")
+    pathname.startsWith("/vincular-conta") ||
+    // OAuth dos agentes de IA: a descoberta precisa responder na raiz do
+    // domínio, sem reescrita, e a tela de conectar é de topo, sem org.
+    pathname.startsWith("/.well-known") ||
+    pathname.startsWith("/conectar-agente")
   ) {
     return NextResponse.next();
   }

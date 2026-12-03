@@ -37,6 +37,10 @@ export const reviewPromotorPhotosBulk = base
         id: { in: input.photoIds },
         organizationId: context.org.id,
         promoterName: { not: null },
+        // Foto enviada por IA só é aprovada por gente (ver `review-photo`).
+        ...(context.isAgente && input.status === "APPROVED"
+          ? { source: { not: "AGENTE_IA" as const } }
+          : {}),
       },
       data: {
         approvalStatus: input.status,

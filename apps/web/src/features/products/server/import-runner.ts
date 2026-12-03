@@ -135,9 +135,11 @@ export async function runProductImport(importId: string): Promise<void> {
 
         const [thumbnailKey, ...extraImageKeys] = await Promise.all([
           mapped.thumbnailUrl
-            ? uploadImageFromUrl(mapped.thumbnailUrl)
+            ? uploadImageFromUrl(mapped.thumbnailUrl, record.organizationId)
             : Promise.resolve(null),
-          ...(mapped.imageUrls ?? []).map(uploadImageFromUrl),
+          ...(mapped.imageUrls ?? []).map((url) =>
+            uploadImageFromUrl(url, record.organizationId),
+          ),
         ]);
         const imageKeys = extraImageKeys.filter((k): k is string => k !== null);
 

@@ -22,7 +22,7 @@ export const registerOutput = base
       type: z
         .enum([MovementType.SAIDA, MovementType.PERDA])
         .default(MovementType.SAIDA),
-      quantity: z.number().min(1),
+      quantity: z.number().positive(),
       productId: z.string(),
       description: z
         .string()

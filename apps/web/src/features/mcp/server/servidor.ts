@@ -1,16 +1,59 @@
 import "server-only";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ESCOPO_IMPORTACAO, ESCOPO_MAPEAMENTO } from "../escopos";
-import type { AgenteAutenticado } from "./autenticar";
+import {
+  ESCOPO_IMPORTACAO,
+  ESCOPO_MAPEAMENTO,
+  ESCOPO_MODULOS,
+} from "../escopos";
+import { type AgenteAutenticado, podeAbrirPagina } from "./autenticar";
 import { registrarImportacao } from "./habilidades/importacao";
 import { registrarMapeamento } from "./habilidades/mapeamento";
+import { MODULO_BOOKS } from "./modulos/books";
+import { MODULO_CALENDARIO } from "./modulos/calendario";
+import { MODULO_FORNECEDORES } from "./modulos/fornecedores";
+import { MODULO_ESTOQUE } from "./modulos/estoque";
+import { MODULO_LOJAS } from "./modulos/lojas";
+import { MODULO_PRECOS } from "./modulos/precos";
+import { MODULO_PRODUTOS } from "./modulos/produtos";
+import {
+  MODULO_APP_PROMOTOR,
+  MODULO_MAPA_DE_CAMPO,
+  MODULO_PROMOTORES,
+} from "./modulos/promotores";
+import {
+  linkDoNerp,
+  type ModuloDoMcp,
+  registrarModulo,
+} from "./modulos/ferramenta";
 
 // O servidor MCP do NERP, montado a cada requisição (modo sem sessão) só com
-// as habilidades que o token do agente pode exercer. Habilidade nova = um
-// arquivo em `habilidades/` + um escopo em `escopos.ts` + uma linha aqui.
+// o que o agente pode exercer. Dois tipos de conteúdo:
+// - módulos do NERP (`modulos/`): ferramentas sobre as procedures da tela,
+//   liberadas pela permissão de página do membro. Módulo novo = um arquivo em
+//   `modulos/` + uma linha em MODULOS.
+// - habilidades do banco do ERP (`habilidades/`): mapear e importar, com
+//   escopo próprio na chave.
 
-const INSTRUCOES = `Você está conectado ao NERP, ERP de varejo e trade marketing (pt-BR).
-Este servidor ajuda a ligar o NERP ao sistema que o cliente já usa (hoje, o banco Oracle do ERP Winthor; no futuro, outros bancos).
+const MODULOS: readonly ModuloDoMcp[] = [
+  MODULO_BOOKS,
+  MODULO_FORNECEDORES,
+  MODULO_LOJAS,
+  MODULO_CALENDARIO,
+  MODULO_PROMOTORES,
+  MODULO_APP_PROMOTOR,
+  MODULO_MAPA_DE_CAMPO,
+  MODULO_PRODUTOS,
+  MODULO_ESTOQUE,
+  MODULO_PRECOS,
+];
+
+const INSTRUCOES_GERAIS = `Você está conectado ao NERP, ERP de varejo e trade marketing (pt-BR), em nome de uma pessoa e numa empresa dela. Você só vê e faz o que ela pode fazer na tela.
+- Responda em português e fale a língua do negócio (book, PDV, indústria, loja, promotor), não a do banco de dados.
+- Ids vêm das ferramentas de listar: nunca invente um.
+- Antes de qualquer ferramenta que grava, mostre ao usuário o que vai mudar e espere a confirmação dele nesta conversa.
+- Os resultados trazem links para as telas do NERP: ofereça-os quando a pessoa quiser conferir ou fazer algo que você não faz (como excluir).`;
+
+const INSTRUCOES = `Este servidor ajuda a ligar o NERP ao sistema que o cliente já usa (hoje, o banco Oracle do ERP Winthor; no futuro, outros bancos).
 
 Habilidade "mapeamento": descobrir no banco do ERP de onde vêm os dados de cada tipo do NERP (produto, estoque, categoria, cliente, preço, promoção) e gravar esse mapeamento. O mapeamento só descreve a origem — o banco do ERP é sempre lido em modo somente-leitura, nada é escrito nele.
 
@@ -32,19 +75,64 @@ Habilidade "importação": subir produto, estoque e cliente do ERP para o cadast
 - O ERP só preenche o que está vazio no NERP; o que o usuário já cadastrou não é sobrescrito.
 Roteiro: prompt "importar_dados".`;
 
+export function modulosDoAgente(agente: AgenteAutenticado): ModuloDoMcp[] {
+  if (!agente.habilidades.includes(ESCOPO_MODULOS)) return [];
+  return MODULOS.filter((modulo) => podeAbrirPagina(agente, modulo.pagina));
+}
+
 export function criarServidorMcp(agente: AgenteAutenticado): McpServer {
+  const mapeia = agente.habilidades.includes(ESCOPO_MAPEAMENTO);
   const importa = agente.habilidades.includes(ESCOPO_IMPORTACAO);
+  const modulos = modulosDoAgente(agente);
+
+  const trechos = [INSTRUCOES_GERAIS];
+  for (const modulo of modulos) trechos.push(modulo.instrucoes);
+  if (mapeia)
+    trechos.push(INSTRUCOES + (importa ? INSTRUCOES_DA_IMPORTACAO : ""));
+  if (modulos.length === 0 && !mapeia) {
+    trechos.push(
+      "Esta pessoa ainda não tem acesso, nesta empresa, a nenhum módulo que o NERP abre para agentes. Peça a um administrador a permissão do módulo (ex.: Book de PDV, Fornecedores, Lojas e Mapas, Calendário de Ações, Vínculos de Promotores, App Promotor, Mapa de Campo, Produtos, Estoque, Tabelas de preço).",
+    );
+  }
+
   const servidor = new McpServer(
-    { name: "nerp", title: "NERP", version: "1.0.0" },
+    { name: "nerp", title: "NERP", version: "1.1.0" },
+    { instructions: trechos.join("\n\n") },
+  );
+  // Sempre presente: o agente sabe em nome de quem e em qual empresa está,
+  // e o servidor nunca fica sem ferramenta (o que vira "Method not found").
+  servidor.registerTool(
+    "conta_conectada",
     {
-      instructions: importa
-        ? INSTRUCOES + INSTRUCOES_DA_IMPORTACAO
-        : INSTRUCOES,
+      title: "Conta e empresa conectadas",
+      description:
+        "Em nome de quem você age, em qual empresa do NERP e quais módulos estão liberados para esta pessoa. Use quando o usuário perguntar o que você pode fazer no NERP ou se algo parecer fora de alcance.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    () => {
+      const conta = {
+        pessoa: { nome: agente.usuario.name, email: agente.usuario.email },
+        empresa: { id: agente.org.id, nome: agente.org.name },
+        conectadoPor:
+          agente.credencial.tipo === "conexao"
+            ? "conexão OAuth"
+            : "chave de acesso",
+        modulos: modulos.map((modulo) => modulo.id),
+        bancoDoErp: mapeia,
+        gerenciarAgentes: linkDoNerp("/configuracoes?aba=agentes"),
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(conta) }],
+        structuredContent: conta,
+      };
     },
   );
-  if (agente.habilidades.includes(ESCOPO_MAPEAMENTO)) {
-    registrarMapeamento(servidor, agente);
+  const registradas = new Set<string>();
+  for (const modulo of modulos) {
+    registrarModulo(servidor, modulo, agente, registradas);
   }
+  if (mapeia) registrarMapeamento(servidor, agente);
   if (importa) registrarImportacao(servidor, agente);
   return servidor;
 }
