@@ -109,9 +109,10 @@ adaptado a Prisma + oRPC + organizações.
   desativa. Tirar uma regra de DENTRO da tabela (preço de produto, desconto de
   categoria) é edição comum e o agente faz.
 - **Reajuste em massa com prévia** (escolha do dev): `prever_reajuste_de_preco`
-  não grava e devolve uma `impressao` (hash dos ids selecionados);
-  `reajustar_precos` exige a mesma impressão, recusa se a seleção mudou no meio
-  (não só a contagem: produto que saiu e outro que entrou) e grava nos ids
+  não grava e devolve uma `impressao` (hash da base, do percentual e dos ids
+  selecionados); `reajustar_precos` exige a mesma impressão, recusa se a
+  seleção mudou no meio (não só a contagem: produto que saiu e outro que
+  entrou) ou se a base ou o percentual não são os da prévia, e grava nos ids
   conferidos, não no filtro. A prévia lê o Prisma direto, escopada pela
   org e com o mesmo `whereDaSelecao` da procedure.
 - **`editar_produto` lê e manda o cadastro inteiro** — `products.update` tinha
