@@ -1,5 +1,5 @@
 import "server-only";
-import { call } from "@orpc/server";
+import { call, ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { listMembers } from "@/app/router/members/list";
 import { createSupplier } from "@/app/router/supplier/create";
@@ -7,7 +7,7 @@ import { getSupplier } from "@/app/router/supplier/get";
 import { listSupplier } from "@/app/router/supplier/list";
 import { updateSupplier } from "@/app/router/supplier/update";
 import { constructUrl } from "@/hooks/use-construct-url";
-import { normalizeDocument } from "@/lib/document";
+import { isValidCnpj, isValidCpf, normalizeDocument } from "@/lib/document";
 import {
   chaveDaFonte,
   exigirUmaFonte,
@@ -142,6 +142,26 @@ const abrirFornecedor = ferramenta({
   },
 });
 
+/**
+ * O documento é a chave da dedupe: um CNPJ digitado errado cria um fornecedor
+ * "novo" e ocupa o número do dono real. Por isso o agente só grava documento
+ * com os dígitos verificadores certos. Vazio continua valendo (sem documento).
+ */
+function documentoConferido(documento: string | undefined): string | undefined {
+  if (!documento?.trim()) return undefined;
+  const digitos = documento.replace(/\D/g, "");
+  const valido =
+    digitos.length === 14
+      ? isValidCnpj(digitos)
+      : digitos.length === 11 && isValidCpf(digitos);
+  if (!valido) {
+    throw new ORPCError("BAD_REQUEST", {
+      message: `"${documento}" não é um CNPJ (14 dígitos) nem um CPF (11 dígitos) válido: os dígitos verificadores não conferem. Confira com a pessoa; sem o documento, o fornecedor pode ser cadastrado mesmo assim.`,
+    });
+  }
+  return digitos;
+}
+
 const criarFornecedor = ferramenta({
   nome: "criar_fornecedor",
   titulo: "Cadastrar fornecedor",
@@ -151,7 +171,7 @@ const criarFornecedor = ferramenta({
   entrada: { nome: z.string().min(1), ...dadosDoFornecedor },
   executar: async (entrada, agente) => {
     const contexto = { context: contextoDoAgente(agente) };
-    const documento = normalizeDocument(entrada.documento);
+    const documento = normalizeDocument(documentoConferido(entrada.documento));
     if (documento) {
       const { suppliers } = await call(
         listSupplier,
@@ -176,7 +196,7 @@ const criarFornecedor = ferramenta({
         name: entrada.nome,
         tradeName: entrada.nomeFantasia,
         personType: TIPO_DE_PESSOA[entrada.tipoDePessoa ?? "juridica"],
-        document: entrada.documento,
+        document: documento ?? undefined,
         phone: entrada.telefone,
         email: entrada.email,
         contactPerson: entrada.contato,
@@ -213,7 +233,7 @@ const editarFornecedor = ferramenta({
         personType: entrada.tipoDePessoa
           ? TIPO_DE_PESSOA[entrada.tipoDePessoa]
           : undefined,
-        document: entrada.documento,
+        document: documentoConferido(entrada.documento),
         phone: entrada.telefone,
         email: entrada.email,
         contactPerson: entrada.contato,

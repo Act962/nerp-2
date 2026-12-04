@@ -27,6 +27,7 @@ const { banco } = vi.hoisted(() => ({
   banco: {
     product: { count: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
     category: { findFirst: vi.fn() },
+    pdvPhoto: { findMany: vi.fn() },
     supplier: { findFirst: vi.fn() },
   },
 }));
@@ -332,13 +333,36 @@ describe("módulos do MCP", () => {
 
   it("aprovação em massa conta o que a procedure ignorou", async () => {
     chamada.mockResolvedValue({ count: 1 });
+    banco.pdvPhoto.findMany.mockResolvedValueOnce([]);
     const cliente = await conectar(agente("todas"));
     const resultado = await cliente.callTool({
       name: "aprovar_fotos_dos_promotores",
       arguments: { fotoIds: ["f-1", "de-outra-org"], decisao: "aprovada" },
     });
     expect(chamada.mock.calls[0][1]).toMatchObject({ status: "APPROVED" });
-    expect(jsonDe(resultado)).toEqual({ alteradas: 1, ignoradas: 1 });
+    expect(jsonDe(resultado)).toMatchObject({ alteradas: 1, ignoradas: 1 });
+  });
+
+  it("aprovação em massa explica a foto da IA que ficou de fora", async () => {
+    chamada.mockResolvedValue({ count: 1 });
+    banco.pdvPhoto.findMany.mockResolvedValueOnce([{ id: "da-ia" }]);
+    const cliente = await conectar(agente("todas"));
+    const corpo = jsonDe(
+      await cliente.callTool({
+        name: "aprovar_fotos_dos_promotores",
+        arguments: { fotoIds: ["f-1", "da-ia"], decisao: "aprovada" },
+      }),
+    );
+    expect(corpo).toMatchObject({
+      alteradas: 1,
+      ignoradas: 1,
+      fotosDaIa: ["da-ia"],
+    });
+    expect(corpo.porQue).toEqual([expect.stringContaining("por IA")]);
+    expect(banco.pdvPhoto.findMany.mock.calls[0][0].where).toMatchObject({
+      organizationId: "org-1",
+      source: "AGENTE_IA",
+    });
   });
 
   it("Fornecedores: ler, criar e editar, sem excluir", async () => {
@@ -397,6 +421,64 @@ describe("módulos do MCP", () => {
     });
     expect(chamada).toHaveBeenCalledTimes(1);
     expect(jsonDe(resultado)).toMatchObject({ criado: false, id: "s-1" });
+  });
+
+  it("criar e editar fornecedor recusam CNPJ com dígito errado", async () => {
+    const cliente = await conectar(agente("todas"));
+    for (const name of ["criar_fornecedor", "editar_fornecedor"]) {
+      const resultado = await cliente.callTool({
+        name,
+        arguments: {
+          id: "s-1",
+          nome: "Indústria",
+          documento: "11.111.111/1111-11",
+        },
+      });
+      expect(resultado.isError).toBe(true);
+      expect(jsonDe(resultado).erro.mensagem).toMatch(/não é um CNPJ/);
+    }
+    expect(chamada).not.toHaveBeenCalled();
+  });
+
+  it("buscar_lugar_no_mapa junta os trechos da mesma avenida", async () => {
+    const trecho = (cep: string, latitude: number) => ({
+      name: "Avenida Frei Serafim",
+      label: `Avenida Frei Serafim, Centro, Teresina, Piauí, Região Nordeste, ${cep}, Brasil`,
+      latitude,
+      longitude: -42.8,
+      category: "primary",
+      isSupermarket: false,
+    });
+    const loja = (latitude: number) => ({
+      name: "Atacadão",
+      label: "Atacadão, Teresina, Piauí, Região Nordeste, Brasil",
+      latitude,
+      longitude: -42.8,
+      category: "supermarket",
+      isSupermarket: true,
+    });
+    chamada.mockResolvedValueOnce({
+      places: [
+        trecho("64000-512", -5.08),
+        trecho("64018-560", -5.09),
+        trecho("64002-510", -5.1),
+        loja(-5.07),
+        loja(-5.06),
+      ],
+    });
+    const cliente = await conectar(agente("todas"));
+    const { lugares } = jsonDe(
+      await cliente.callTool({
+        name: "buscar_lugar_no_mapa",
+        arguments: { busca: "Frei Serafim" },
+      }),
+    );
+    expect(lugares).toHaveLength(3);
+    expect(lugares[0]).toMatchObject({ latitude: -5.08, trechos: 3 });
+    // Dois Atacadão na mesma cidade são lojas diferentes: não se juntam.
+    expect(
+      lugares.filter((l: { nome: string }) => l.nome === "Atacadão"),
+    ).toHaveLength(2);
   });
 
   it("alterar vínculos acrescenta e tira sem apagar o resto", async () => {
