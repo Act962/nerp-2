@@ -1,6 +1,9 @@
 "use client";
 
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Tv } from "lucide-react";
+import Link from "next/link";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { CatalogOrdersBoard } from "./catalog-orders/catalog-orders-board";
@@ -33,7 +36,14 @@ export function PedidosTabs() {
         <PageHeader
           title="Pedidos do catálogo"
           description="Pedidos do Catálogo Online, de todos os modos de operação."
-        />
+        >
+          <Button asChild variant="outline">
+            <Link href="/pedidos/tv" target="_blank">
+              <Tv />
+              Abrir na TV
+            </Link>
+          </Button>
+        </PageHeader>
         <CatalogOrdersBoard />
       </TabsContent>
       <TabsContent value="cozinha">

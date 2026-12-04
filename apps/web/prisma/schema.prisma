@@ -1544,6 +1544,15 @@ enum SaleStatus {
   CANCELLED // Cancelado
 }
 
+/// Onde está o pedido do catálogo depois de pago — espelho das colunas do
+/// tracking de pedidos no Órbita (Separado → Em rota → Entregue).
+enum SaleFulfillmentStage {
+  SEPARATED
+  READY_FOR_PICKUP
+  ON_ROUTE
+  DELIVERED
+}
+
 // De onde a venda veio. As do Catálogo Online aparecem na aba "Catálogo
 // online" do /pedidos; PDV é o balcão e fica fora dela.
 enum SaleOrigin {
@@ -1613,6 +1622,10 @@ model Sale {
   quoteRequested    Boolean         @default(false)
   /// Quando o valor combinado chegou do Órbita (`catalogOrder.updateQuote`).
   quotedAt          DateTime?
+  /// Etapa de separação/entrega do pedido do catálogo, vinda do Órbita
+  /// (`catalogOrder.updateStage`). É o que a TV da loja mostra.
+  fulfillmentStage   SaleFulfillmentStage? @map("fulfillment_stage")
+  fulfillmentStageAt DateTime?             @map("fulfillment_stage_at")
   // Vendedor a quem a venda é creditada (ranking, comissão, carteira). Separado
   // de `createdById` porque o escritório também digita pedido em nome dele.
   sellerMemberId    String?

@@ -27,6 +27,8 @@ const ESCOPO_POR_PATH = new Map<string, string>([
   ["catalogOrder.updateStatus", "sales:rw"],
   // Valor combinado de um pedido de orçamento (catálogo sem preço).
   ["catalogOrder.updateQuote", "sales:rw"],
+  // Etapa de separação/entrega (Separado → Em rota → Entregue) — TV da loja.
+  ["catalogOrder.updateStage", "sales:rw"],
   // Integração do Órbita (`src/http/nerp/**` lá): só as procedures que ele chama,
   // cada uma com o escopo que a tela de consentimento já pede.
   ["products.list", "products:rw"],

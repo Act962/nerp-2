@@ -89,5 +89,6 @@ feature depois de trabalhar em outra coisa.
 - [`impressao-cupom.md`](./impressao-cupom.md) — **(6)** ESC-POS/PDF/DANFE + editor de cupom · `feat/impressao-cupom` · 📋 esboço · depende de (1)/(5)
 - [`pdv-preco-por-pagamento.md`](./pdv-preco-por-pagamento.md) — Preço por forma de pagamento no PDV (tabela ligada a PIX/débito/dinheiro), faixa fracionada e PDV escondendo produto inativo · `feature/W-pdv-preco-por-pagamento-20261202` · 🟢 pronto para teste
 - [`editor-etiquetas.md`](./editor-etiquetas.md) — Editor e impressão de etiquetas de gôndola/produto com preço do PDV (3 preços por forma de pagamento) e QR da loja online; `LabelTemplate` único, compartilhado com o WMS · 📋 planejado
+- [`painel-tv-pedidos-online.md`](./painel-tv-pedidos-online.md) — TV da loja com os pedidos do Catálogo Online chegando (Novos / Confirmados), com som; tela logada em `/pedidos/tv` · `feature/W-painel-tv-pedidos-online-20261202` · 🟢 pronto para teste
 - [`pdv-atalhos-ui.md`](./pdv-atalhos-ui.md) — **(7)** Atalhos globais (F8/F11…) + refino da UI do PDV · `feat/pdv-atalhos-ui` · 📋 esboço · depende de (1)
 - [`pdv-offline.md`](./pdv-offline.md) — **(8)** Offline transparente do PDV (PWA + outbox + sync) · `feat/pdv-offline` · 📋 esboço · depende de (1)
