@@ -6,6 +6,7 @@ import { listPhotosForApproval } from "@/app/router/promotor/for-approval";
 import { reviewPromotorPhotosBulk } from "@/app/router/promotor/review-photos-bulk";
 import { listStore } from "@/app/router/store/list";
 import { constructUrl } from "@/hooks/use-construct-url";
+import prisma from "@/lib/db";
 import type { AgenteAutenticado } from "../autenticar";
 import {
   chaveDaImagem,
@@ -201,8 +202,39 @@ export const aprovarFotosDosPromotores = ferramenta({
       { context: contextoDoAgente(agente) },
     );
     // Id de outra empresa, fora da fila ou foto enviada por IA (aprovação) é
-    // ignorado pela procedure: a diferença diz ao agente que algo não bateu.
-    return { alteradas: count, ignoradas: entrada.fotoIds.length - count };
+    // ignorado pela procedure. Sem dizer qual foi qual, o agente só vê um
+    // número e não sabe o que contar à pessoa.
+    const ignoradas = entrada.fotoIds.length - count;
+    if (ignoradas === 0) return { alteradas: count, ignoradas: 0 };
+    const daIa =
+      entrada.decisao === "aprovada"
+        ? await prisma.pdvPhoto.findMany({
+            where: {
+              id: { in: entrada.fotoIds },
+              organizationId: agente.organizationId,
+              source: "AGENTE_IA",
+            },
+            select: { id: true },
+          })
+        : [];
+    const motivos: string[] = [];
+    if (daIa.length > 0) {
+      motivos.push(
+        `${daIa.length} foi(ram) enviada(s) por IA: só uma pessoa aprova, na tela de aprovação.`,
+      );
+    }
+    if (ignoradas > daIa.length) {
+      motivos.push(
+        `${ignoradas - daIa.length} não está(ão) na fila dos promotores desta empresa (id errado, de outra empresa ou foto que não é de promotor).`,
+      );
+    }
+    return {
+      alteradas: count,
+      ignoradas,
+      porQue: motivos,
+      fotosDaIa: daIa.map((foto) => foto.id),
+      telaDeAprovacao: linkDoNerp("/books?aba=approval"),
+    };
   },
 });
 

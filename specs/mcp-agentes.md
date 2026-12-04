@@ -125,6 +125,22 @@ adaptado a Prisma + oRPC + organizações.
   e `products.update` gravavam `categoryId`/`supplierId` sem conferir a
   empresa; hoje as duas conferem (o create em `createProductForOrg`, que vale
   também para a importação), e o módulo confere antes de chamar.
+- **Achados do teste em produção (2026-12-04)**:
+  - **CNPJ/CPF com dígito verificador.** `criar_fornecedor` e
+    `editar_fornecedor` só gravam documento com os dígitos verificadores
+    certos; um CNPJ errado criava um fornecedor "novo" e ocupava o número do
+    dono real. A tela e a procedure ainda não conferem.
+  - **Painéis com nome que diz o que conta.**
+    - `painel_books` chama de "completo" o book com todas as fotos aprovadas,
+      que é diferente de ter PDF gerado; isso vai no nome
+      (`comTodasAsFotosAprovadas`).
+    - O `painel_das_lojas` passa a falar em `booksComPdfGerado`.
+    - `aprovacao_das_fotos` conta só fotos aprovadas e agora diz isso.
+    - As chaves saem em português.
+  - **Busca no mapa** junta os trechos da mesma via na mesma cidade (com
+    `trechos`); estabelecimento com o mesmo nome não se junta.
+  - **Aprovação em massa explica o que ignorou.** Fotos enviadas por IA (só
+    gente aprova) aparecem separadas das que não estão na fila desta empresa.
 
 ---
 

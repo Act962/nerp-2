@@ -102,7 +102,7 @@ const painelDasLojas = ferramenta({
   nome: "painel_das_lojas",
   titulo: "Painel das lojas",
   descricao:
-    "Números das lojas: quantas há, quantas ainda sem planta (mapa interno), plantas, fotos de PDV, books (prontos e pendentes) e o valor total das ações.",
+    "Números das lojas: quantas há, quantas ainda sem planta (mapa interno), plantas, fotos de PDV, books (com PDF gerado e sem PDF) e o valor total das ações.",
   tipo: "leitura",
   entrada: {},
   executar: async (_entrada, agente) => {
@@ -117,8 +117,8 @@ const painelDasLojas = ferramenta({
       plantas: painel.floorPlans,
       fotosDePdv: painel.pdvPhotos,
       books: painel.books,
-      booksProntos: painel.booksReady,
-      booksPendentes: painel.booksPending,
+      booksComPdfGerado: painel.booksReady,
+      booksSemPdf: painel.booksPending,
       valorDasAcoes: painel.actionValueTotal,
       tela: linkDoNerp("/lojas"),
     };
@@ -209,11 +209,26 @@ const abrirLoja = ferramenta({
   },
 });
 
+// Categorias de via do OpenStreetMap: uma avenida vem em dezenas de trechos,
+// cada um com CEP e bairro próprios. Estabelecimento NÃO entra aqui — dois
+// "Atacadão" na mesma cidade são lojas diferentes.
+const EH_VIA =
+  /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|pedestrian|road)(_link)?$/;
+
+/** "Rua X, Bairro, Teresina, Piauí, Região Nordeste, 64000-000, Brasil" → cidade e o que vem depois, sem CEP. */
+function cidadeDoEndereco(endereco: string): string {
+  const partes = endereco
+    .split(",")
+    .map((parte) => parte.trim())
+    .filter((parte) => !/^\d{5}-?\d{3}$/.test(parte));
+  return partes.slice(-4).join(", ");
+}
+
 const buscarLugar = ferramenta({
   nome: "buscar_lugar_no_mapa",
   titulo: "Buscar um lugar no mapa",
   descricao:
-    'Procura um endereço ou estabelecimento ("Atacadão Teresina", "Av. Frei Serafim 2000, Teresina") e devolve os candidatos com coordenadas. Use para achar o ponto antes de criar_loja ou corrigir_localizacao_da_loja; mostre os candidatos e deixe a pessoa escolher.',
+    'Procura um endereço ou estabelecimento ("Atacadão Teresina", "Av. Frei Serafim 2000, Teresina") e devolve os candidatos com coordenadas. Use para achar o ponto antes de criar_loja ou corrigir_localizacao_da_loja; mostre os candidatos e deixe a pessoa escolher. Uma rua ou avenida vem num candidato só, com `trechos` quando é longa: aí o ponto é aproximado, peça o número ou um estabelecimento próximo.',
   tipo: "leitura",
   entrada: { busca: z.string().trim().min(3).max(120) },
   executar: async ({ busca }, agente) => {
@@ -222,16 +237,41 @@ const buscarLugar = ferramenta({
       { query: busca },
       { context: contextoDoAgente(agente) },
     );
-    return {
-      lugares: places.map((lugar) => ({
+    const lugares: {
+      nome: string;
+      endereco: string;
+      latitude: number;
+      longitude: number;
+      categoria: string | null;
+      supermercado: boolean;
+      trechos?: number;
+    }[] = [];
+    const viaPorChave = new Map<string, (typeof lugares)[number]>();
+    for (const lugar of places) {
+      const item = {
         nome: lugar.name,
         endereco: lugar.label,
         latitude: lugar.latitude,
         longitude: lugar.longitude,
         categoria: lugar.category,
         supermercado: lugar.isSupermarket,
-      })),
-    };
+      };
+      if (!lugar.category || !EH_VIA.test(lugar.category)) {
+        lugares.push(item);
+        continue;
+      }
+      // Trechos da mesma via na mesma cidade viram um candidato só: o ponto é
+      // o do primeiro, e `trechos` avisa que a via é longa — peça o número.
+      const chave = `${lugar.name}|${cidadeDoEndereco(lugar.label)}`;
+      const existente = viaPorChave.get(chave);
+      if (existente) {
+        existente.trechos = (existente.trechos ?? 1) + 1;
+        continue;
+      }
+      viaPorChave.set(chave, item);
+      lugares.push(item);
+    }
+    return { lugares };
   },
 });
 

@@ -191,18 +191,40 @@ const painelDosBooks = ferramenta({
   nome: "painel_books",
   titulo: "Painel dos books",
   descricao:
-    "Números gerais do módulo: books completos e incompletos, indústrias atendidas e fotos pendentes, aprovadas e reprovadas.",
+    "Números gerais do módulo: books com todas as fotos aprovadas e com foto ainda por aprovar, books enviados, indústrias atendidas e fotos dos promotores pendentes, aprovadas e reprovadas. (Book com PDF gerado é outra conta: veja painel_das_lojas.)",
   tipo: "leitura",
   entrada: {},
-  executar: (_entrada, agente) =>
-    call(bookDashboard, {}, { context: contextoDoAgente(agente) }),
+  executar: async (_entrada, agente) => {
+    const painel = await call(
+      bookDashboard,
+      {},
+      { context: contextoDoAgente(agente) },
+    );
+    // A tela chama de "completo" o book com páginas e todas as fotos
+    // aprovadas — não o que tem PDF. O nome diz isso, para o agente não
+    // confundir com os "books com PDF" do painel de lojas.
+    return {
+      books: {
+        comTodasAsFotosAprovadas: painel.booksComplete,
+        comFotoPorAprovarOuVazios: painel.booksIncomplete,
+        enviados: painel.booksSent,
+      },
+      industrias: painel.suppliers,
+      fotosDosPromotores: {
+        pendentes: painel.photosPending,
+        aprovadas: painel.photosApproved,
+        reprovadas: painel.photosRejected,
+      },
+      tela: linkDoNerp("/books"),
+    };
+  },
 });
 
 const aprovacaoDasFotos = ferramenta({
   nome: "aprovacao_das_fotos",
   titulo: "Indicadores de aprovação das fotos",
   descricao:
-    "Como está a aprovação das fotos de PDV (por promotor, loja e motivo de reprovação), no geral ou de uma indústria.",
+    "Indicadores das fotos de PDV JÁ APROVADAS, no geral ou de uma indústria: quantas há por tipo de mídia, os promotores que mais tiveram foto aprovada e quem não teve nenhuma. Pendentes e reprovadas não entram aqui: para elas, resumo_da_aprovacao ou fotos_para_aprovar.",
   tipo: "leitura",
   entrada: {
     industriaId: z
@@ -210,12 +232,27 @@ const aprovacaoDasFotos = ferramenta({
       .optional()
       .describe("Id da indústria (veja listar_industrias)."),
   },
-  executar: ({ industriaId }, agente) =>
-    call(
+  executar: async ({ industriaId }, agente) => {
+    const indicadores = await call(
       bookApprovalInsights,
       { supplierId: industriaId },
       { context: contextoDoAgente(agente) },
-    ),
+    );
+    return {
+      soFotosAprovadas: true,
+      porTipoDeMidia: indicadores.mediaDistribution.map((tipo) => ({
+        tipoDeMidia: tipo.name,
+        codigo: tipo.code,
+        fotos: tipo.count,
+      })),
+      promotoresComMaisFotos: indicadores.promoterRanking.map((promotor) => ({
+        promotor: promotor.name,
+        fotos: promotor.count,
+      })),
+      promotoresSemFotoAprovada: indicadores.promotersWithoutPhotos.names,
+      promotoresNoCarimbo: indicadores.promotersWithoutPhotos.total,
+    };
+  },
 });
 
 const listarPastas = ferramenta({
