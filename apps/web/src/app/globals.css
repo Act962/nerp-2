@@ -496,3 +496,120 @@ html.vitrine-clara {
 html.vitrine-clara {
   color-scheme: light;
 }
+
+/* Site da raiz (portfólio): faixa de parceiros, flutuação dos cartões e cena 3D. */
+@keyframes portfolio-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes portfolio-flutua {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes portfolio-gira {
+  from {
+    transform: rotateX(58deg) rotateZ(-38deg);
+  }
+  50% {
+    transform: rotateX(58deg) rotateZ(-28deg);
+  }
+  to {
+    transform: rotateX(58deg) rotateZ(-38deg);
+  }
+}
+
+@keyframes portfolio-brilho {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.portfolio-revelar {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s ease;
+}
+
+.portfolio-revelar[data-visivel="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-revelar {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Portfólio da raiz: títulos em Roboto Slab, texto em Open Sans (`(home)/page.tsx`). */
+.portfolio {
+  font-family:
+    var(--font-portfolio-texto), ui-sans-serif, system-ui, sans-serif;
+}
+.portfolio :is(h1, h2, h3, .fonte-titulo) {
+  font-family: var(--font-portfolio-titulo), ui-serif, Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+@keyframes portfolio-preenche {
+  0% {
+    width: 4%;
+  }
+  70%,
+  100% {
+    width: 100%;
+  }
+}
+
+/*
+  Hover dos cartões do portfólio: cresce e ganha a cor de `--cor-hover`,
+  que cada cartão recebe pela posição (`corDoHover` em molduras.tsx) — por
+  isso cartões vizinhos acendem em cores diferentes. O texto vira escuro
+  porque todas as cores da paleta são claras.
+*/
+.portfolio-card,
+.portfolio-zoom {
+  position: relative;
+  transition:
+    transform 0.25s ease,
+    background-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+.portfolio-card:hover,
+.portfolio-zoom:hover {
+  z-index: 1;
+  transform: scale(1.04);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.35);
+}
+.portfolio-card:hover {
+  background-color: var(--cor-hover, #facc15);
+  border-color: transparent;
+}
+.portfolio-card:hover,
+.portfolio-card:hover * {
+  color: #09090b;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-card:hover,
+  .portfolio-zoom:hover {
+    transform: none;
+  }
+}

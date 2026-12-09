@@ -38,6 +38,9 @@ export const sandboxPlugin = () =>
         {
           matcher: (ctx) => ctx.path === "/sign-in/anonymous",
           handler: createAuthMiddleware(async (ctx) => {
+            // Em dev tudo sai da mesma máquina (::1): o freio só travaria
+            // quem está testando o "Testar agora".
+            if (process.env.NODE_ENV !== "production") return;
             const ip = ipDoContexto(ctx.headers);
             if (!ip) return;
             const desde = new Date(Date.now() - 24 * 60 * 60 * 1000);
