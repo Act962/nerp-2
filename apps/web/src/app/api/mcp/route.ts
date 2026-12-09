@@ -58,8 +58,13 @@ async function tratar(request: Request): Promise<Response> {
   const autenticacao = await autenticarAgente(request);
   if (!autenticacao.ok) {
     // RFC 9728: o 401 aponta para os metadados do recurso, e é daí que o
-    // agente descobre o servidor OAuth e abre a tela de conectar.
-    const origem = new URL(request.url).origin;
+    // agente descobre o servidor OAuth e abre a tela de conectar. A origem vem
+    // do BETTER_AUTH_URL, não da requisição: atrás do proxy do Coolify a
+    // `request.url` chega como `localhost:3000`, e o ChatGPT (que, ao contrário
+    // do Claude, não tenta a raiz do domínio) desistia por não achar o OAuth.
+    const origem = (
+      process.env.BETTER_AUTH_URL ?? new URL(request.url).origin
+    ).replace(/\/$/, "");
     const metadados = `${origem}/.well-known/oauth-protected-resource/api/mcp`;
     const desafio = autenticacao.tokenInvalido
       ? `Bearer error="invalid_token", resource_metadata="${metadados}"`
