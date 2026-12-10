@@ -10,7 +10,9 @@ import { expect, test } from "@playwright/test";
 test.describe("Começar agora", () => {
   test("da home ao dashboard, escolhendo ramo e soluções", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Começar agora" }).click();
+    // A home repete o botão no cabeçalho e em cada slide do hero; todos levam
+    // ao mesmo /comecar.
+    await page.getByRole("link", { name: "Começar agora" }).first().click();
     await expect(page).toHaveURL(/\/comecar/);
 
     await page.getByRole("button", { name: /Supermercados/ }).click();
@@ -34,7 +36,7 @@ test.describe("Começar agora", () => {
   test("quem já tem conta chega pelo login", async ({ page }) => {
     await page.goto("/");
     await expect(
-      page.getByRole("link", { name: "Já tenho conta" }),
+      page.getByRole("link", { name: "Já tenho conta" }).first(),
     ).toHaveAttribute("href", "/login");
   });
 });

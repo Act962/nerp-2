@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 473 200" width="473" height="200"><g>
+  <polygon points="100,8 180,54 180,146 100,192 20,146 20,54" fill="#1c1c1a" stroke="#1c1c1a" stroke-width="16" stroke-linejoin="round"/>
+  <polygon points="100.00,95.60 31.60,56.00 51.36,44.56 120.52,51.16 80.24,27.84 100.00,16.40 168.40,56.00 148.64,67.44 79.48,60.84 119.76,84.16" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="27.80,141.80 27.80,62.60 47.56,74.04 76.44,137.40 76.44,90.76 96.20,102.20 96.20,181.40 76.44,169.96 47.56,106.60 47.56,153.24" fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round"/>
+  <polygon points="103.80,181.40 103.80,102.20 123.56,90.76 152.44,120.68 152.44,74.04 172.20,62.60 172.20,141.80 152.44,153.24 123.56,123.32 123.56,169.96" fill="#facc15"/>
+</g><g transform="translate(210 46) scale(1.08)"><path d="M0 0H62V20H22V40H56V60H22V80H62V100H0Z" transform="translate(0 0)" fill="#1c1c1a" fill-rule="evenodd"/><path d="M0 100V0H40A30 30 0 0 1 54 56.5L72 100H48L33 60H22V100ZM22 20V40H40A10 10 0 0 0 40 20Z" transform="translate(78 0)" fill="#1c1c1a" fill-rule="evenodd"/><path d="M0 100V0H40A30 30 0 0 1 40 60H22V100ZM22 20V40H40A10 10 0 0 0 40 20Z" transform="translate(166 0)" fill="#1c1c1a" fill-rule="evenodd"/></g></svg>
