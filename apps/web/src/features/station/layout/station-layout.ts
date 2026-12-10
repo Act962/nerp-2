@@ -648,11 +648,16 @@ export function nearestGate(layout: StationLayout, point: Point2, use: "people" 
   return best;
 }
 
-/** Ponto onde o personagem nasce: o centro do círculo do Terminal de Chegada, ou o meio da estação. */
+/** Ponto onde o personagem nasce: o centro do círculo do Portal de chegada; sem Portal, em frente à porta da primeira sala. */
 export function spawnPoint(layout: StationLayout): { x: number; z: number } {
   const terminal = layout.rooms.find((room) => room.kind === "terminal");
-  if (!terminal) return { x: 0, z: 0 };
-  return localToWorld(terminal, 0, fromBackZ(terminal, 3.4));
+  if (terminal) return localToWorld(terminal, 0, fromBackZ(terminal, 3.4));
+  const entryRoom = layout.rooms.find((room) => room.kind === "nerp") ?? layout.rooms[0];
+  return entryRoom ? doorWaypoints(entryRoom).outside : { x: 0, z: 0 };
+}
+
+export function hasArrivalPortal(layout: StationLayout): boolean {
+  return layout.rooms.some((room) => room.kind === "terminal");
 }
 
 /** Fossos das docas (rampa rebaixada): um por fileira de docas de sala coberta, da largura das docas mais a folga. */
