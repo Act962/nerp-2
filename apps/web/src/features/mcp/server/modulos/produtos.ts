@@ -59,6 +59,8 @@ const ORDEM = {
   menor_preco: "price-asc",
   maior_preco: "price-desc",
   mais_recentes: "recent",
+  maior_estoque: "stock-desc",
+  menor_estoque: "stock-asc",
 } as const;
 
 export const idDoProduto = z
