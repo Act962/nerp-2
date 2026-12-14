@@ -1106,6 +1106,9 @@ model PriceList {
   // grava tira a forma das outras. Vale só quando a venda não tem tabela
   // escolhida nem cliente com tabela, e só com UMA forma de pagamento.
   paymentMethods PaymentMethod[] @default([])
+  // Desconto da tabela inteira sobre o preço de venda (ex.: 10,7% na
+  // "Espécie"). Produto com preço próprio nesta tabela não segue este %.
+  discountPercent Decimal?       @map("discount_percent") @db.Decimal(5, 2)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 

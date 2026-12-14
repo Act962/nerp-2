@@ -46,6 +46,27 @@ export function useUpdatePriceList() {
   );
 }
 
+// Apaga os preços próprios que davam desconto: o % da tabela passa a valer neles.
+export function useClearOwnPrices() {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.precos.clearOwnPrices.mutationOptions({
+      onSuccess: ({ removed, kept }) => {
+        toast.success(
+          kept > 0
+            ? `O % agora vale em todos. ${kept} sem desconto ficaram como estão.`
+            : `O % agora vale em todos (${removed} preços próprios removidos).`,
+        );
+        queryClient.invalidateQueries({ queryKey: orpc.precos.list.key() });
+        queryClient.invalidateQueries({
+          queryKey: orpc.precos.listProductPrices.key(),
+        });
+      },
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+}
+
 export function useDeletePriceList() {
   const queryClient = useQueryClient();
   return useMutation(

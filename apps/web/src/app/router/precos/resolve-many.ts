@@ -44,6 +44,7 @@ export const resolveManyPricesProcedure = base
             "tier-percent",
             "product-discount",
             "category-discount",
+            "list-discount",
             "product",
           ]),
         }),

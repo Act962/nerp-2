@@ -51,6 +51,7 @@ import {
 import { useBarcodeScan } from "@/hooks/use-barcode-scan";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { orpc } from "@/lib/orpc";
+import { tableDiscountPercent } from "@/features/precos/mixed-payment-discount";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -557,6 +558,57 @@ export default function CreateSalePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartKey, customerIdForResolve, pricingMethod]);
 
+  // Percentual da tabela de cada forma sobre ESTE carrinho, para o pagamento
+  // misto (o servidor recalcula igual e recusa o que passar dele).
+  const [methodDiscounts, setMethodDiscounts] = useState<
+    Partial<Record<PaymentMethod, number>>
+  >({});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `cartKey` é o gatilho (muda com o carrinho); os itens são lidos na hora.
+  useEffect(() => {
+    const items = form.getValues("cartItems").filter((i) => !i.cancelled);
+    if (!paymentDialogOpen || items.length === 0) {
+      setMethodDiscounts({});
+      return;
+    }
+    let cancelled = false;
+    const lines = items.map((i) => ({
+      productId: i.productId,
+      quantity: i.quantity || 1,
+    }));
+    const subtotalOf = (res: { lines: { unitPrice: number }[] }) =>
+      res.lines.reduce(
+        (sum, line, i) => sum + line.unitPrice * (lines[i]?.quantity ?? 0),
+        0,
+      );
+    (async () => {
+      try {
+        const customerId = customerIdForResolve ?? undefined;
+        const base = subtotalOf(
+          await orpc.precos.resolveMany.call({ customerId, items: lines }),
+        );
+        const entries = await Promise.all(
+          Object.values(PaymentMethod).map(async (method) => {
+            const res = await orpc.precos.resolveMany.call({
+              customerId,
+              paymentMethod: method,
+              items: lines,
+            });
+            return [
+              method,
+              tableDiscountPercent(base, subtotalOf(res)),
+            ] as const;
+          }),
+        );
+        if (!cancelled) setMethodDiscounts(Object.fromEntries(entries));
+      } catch {
+        if (!cancelled) setMethodDiscounts({});
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [paymentDialogOpen, cartKey, customerIdForResolve]);
+
   const removeItem = (id: string) => {
     const currentCart = form.getValues("cartItems");
     form.setValue(
@@ -754,6 +806,15 @@ export default function CreateSalePage({
       quantity: item.quantity,
     }));
 
+    // Misto com desconto por forma: o total da venda é o que foi pago, e a
+    // diferença para o carrinho entra como desconto no cupom.
+    const paidTotal = round2(
+      data.payments.reduce((sum, payment) => sum + payment.amount, 0),
+    );
+    const saleTotal = data.payments.some((p) => (p.discountPercent ?? 0) > 0)
+      ? paidTotal
+      : total;
+
     const receiptItems = activeItems.map((item) => ({
       name: item.name,
       sku: item.sku,
@@ -777,7 +838,7 @@ export default function CreateSalePage({
         onSuccess: (sale) => {
           setCompletedSale({
             saleNumber: sale.saleNumber,
-            total,
+            total: saleTotal,
             paymentMethod:
               data.payments.length > 1 ? "Misto" : data.paymentMethod,
             change: data.change,
@@ -793,8 +854,8 @@ export default function CreateSalePage({
             },
             items: receiptItems,
             subtotal,
-            discount: discountAmount,
-            total,
+            discount: round2(discountAmount + total - saleTotal),
+            total: saleTotal,
             payments: data.payments.map((p) => ({
               method: String(p.method),
               amount: p.amount,
@@ -949,6 +1010,7 @@ export default function CreateSalePage({
         setPaymentMethod={(value) => form.setValue("paymentMethod", value, {})}
         onPricingMethodChange={setPricingMethod}
         repricing={repricing}
+        methodDiscounts={methodDiscounts}
       />
       <SaleCompletedDialog
         open={completedDialogOpen}

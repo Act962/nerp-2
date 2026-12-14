@@ -7,6 +7,7 @@ export type PriceResolvedFrom =
   | "tier-percent"
   | "product-discount"
   | "category-discount"
+  | "list-discount"
   | "product";
 
 export interface ResolvedPrice {
@@ -100,19 +101,22 @@ export interface DecideArgs {
   pricing: ProductPricing;
   tier: PriceTier | null;
   categoryDiscounts: CategoryDiscount[];
+  /** Desconto da tabela inteira (o menos específico: vale por último). */
+  listDiscountPercent?: number | null;
   priceListId: string | null;
   now: Date;
 }
 
 /**
  * MAIS ESPECÍFICO VENCE: faixa da tabela → desconto do produto → desconto da
- * categoria → preço de venda. O preço negociado com o cliente prevalece sobre
+ * categoria → desconto da tabela inteira → preço de venda. O preço negociado com o cliente prevalece sobre
  * a promoção geral; por isso a faixa curto-circuita as duas promoções.
  */
 export function decide({
   pricing,
   tier,
   categoryDiscounts,
+  listDiscountPercent = null,
   priceListId,
   now,
 }: DecideArgs): ResolvedPrice {
@@ -152,6 +156,15 @@ export function decide({
       unitPrice: applyPercent(salePrice, categoryPercent),
       appliedDiscountPercent: categoryPercent,
       resolvedFrom: "category-discount",
+      priceListId,
+    };
+  }
+
+  if (listDiscountPercent !== null && listDiscountPercent > 0) {
+    return {
+      unitPrice: applyPercent(salePrice, listDiscountPercent),
+      appliedDiscountPercent: listDiscountPercent,
+      resolvedFrom: "list-discount",
       priceListId,
     };
   }

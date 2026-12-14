@@ -21,6 +21,7 @@ export const listPriceLists = base
         isDefault: z.boolean(),
         isActive: z.boolean(),
         paymentMethods: z.array(z.enum(PaymentMethod)),
+        discountPercent: z.number().nullable(),
         productPriceCount: z.number(),
       }),
     ),
@@ -39,6 +40,8 @@ export const listPriceLists = base
       isDefault: r.isDefault,
       isActive: r.isActive,
       paymentMethods: r.paymentMethods,
+      discountPercent:
+        r.discountPercent === null ? null : Number(r.discountPercent),
       productPriceCount: r._count.productPrices,
     }));
   });

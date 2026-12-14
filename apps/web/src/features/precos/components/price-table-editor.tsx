@@ -61,6 +61,7 @@ interface PriceListRow {
   isDefault: boolean;
   isActive: boolean;
   paymentMethods: PaymentMethod[];
+  discountPercent: number | null;
   productPriceCount: number;
 }
 
@@ -95,6 +96,13 @@ export function PriceTableEditor({ priceList }: { priceList: PriceListRow }) {
 
   return (
     <div className="flex flex-col gap-6">
+      <PaymentMethodsCard
+        priceListId={priceList.id}
+        selected={priceList.paymentMethods}
+        discountPercent={priceList.discountPercent}
+        ownPriceCount={priceList.productPriceCount}
+      />
+
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
           <div className="flex items-center gap-2">
@@ -190,11 +198,6 @@ export function PriceTableEditor({ priceList }: { priceList: PriceListRow }) {
           )}
         </CardContent>
       </Card>
-
-      <PaymentMethodsCard
-        priceListId={priceList.id}
-        selected={priceList.paymentMethods}
-      />
 
       <CategoryDiscountsCard priceListId={priceList.id} />
     </div>
