@@ -15,6 +15,7 @@ import type { CartItem, CustomerSales } from ".";
 import { FieldError } from "@/components/ui/field";
 import type { FieldErrors } from "react-hook-form";
 import type { SaleFormData } from "./schema";
+import { DraftNumberInput } from "./draft-number-input";
 
 // Etiqueta sutil do atalho (ex.: "Alt+C"). Font-mono pequena, cinza claro —
 // dá visibilidade sem competir com o rótulo principal do botão.
@@ -216,11 +217,10 @@ export function CartSale({
                         </div>
 
                         <div className="flex items-center justify-center gap-1">
-                          <Input
+                          <DraftNumberInput
                             ref={(el) => {
                               quantityRefs.current.set(item.id, el);
                             }}
-                            type="number"
                             min={0}
                             step={unitAllowsDecimal(item.unit) ? "0.001" : "1"}
                             // SEM `max`. Ele valia `currentStock`, e como a
@@ -250,8 +250,8 @@ export function CartSale({
                                 }
                               }
                             }}
-                            onChange={(e) =>
-                              setItemQuantity(item.id, Number(e.target.value))
+                            onValueChange={(quantity) =>
+                              setItemQuantity(item.id, quantity)
                             }
                             onBlur={(e) => {
                               if (Number(e.target.value) <= 0)
@@ -268,16 +268,15 @@ export function CartSale({
                           <span className="text-[13px] text-muted-foreground">
                             R$
                           </span>
-                          <Input
+                          <DraftNumberInput
                             ref={(el) => {
                               priceRefs.current.set(item.id, el);
                             }}
-                            type="number"
                             min={0}
                             step="0.01"
                             value={item.price}
-                            onChange={(e) =>
-                              setItemPrice(item.id, Number(e.target.value))
+                            onValueChange={(price) =>
+                              setItemPrice(item.id, price)
                             }
                             onFocus={(e) => e.currentTarget.select()}
                             onKeyDown={(e) => {
