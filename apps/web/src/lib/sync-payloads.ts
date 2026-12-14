@@ -30,6 +30,8 @@ export type SyncAccountPayload = {
   password: string | null;
   createdAt: string;
   updatedAt: string;
+  // E-mail do dono: acha o usuário local quando o id do ÓRBITA é outro (spec 0181 do nasaex-wey).
+  userEmail?: string;
 };
 
 export type SyncOrgPayload = {
@@ -47,6 +49,7 @@ export type SyncMemberPayload = {
   userId: string;
   role: string;
   createdAt: string;
+  userEmail?: string;
 };
 
 export type SyncEnvelope =

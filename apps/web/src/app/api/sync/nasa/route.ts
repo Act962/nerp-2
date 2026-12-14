@@ -94,6 +94,10 @@ async function upsertAccount(p: SyncAccountPayload) {
     select: { id: true },
   });
   if (!user) {
+    // Mesmo e-mail com outro id (conta criada no NERP antes da sync): a senha daqui não é sobrescrita.
+    if (await findLocalUserIdByEmail(p.userEmail)) {
+      return NextResponse.json({ ok: true, skipped: "email_collision" });
+    }
     return NextResponse.json(
       { error: "user_not_found", retryable: true },
       { status: 409 },
@@ -165,6 +169,15 @@ async function upsertOrg(p: SyncOrgPayload) {
   return NextResponse.json({ ok: true });
 }
 
+async function findLocalUserIdByEmail(email: string | undefined) {
+  if (!email) return null;
+  const localUser = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true },
+  });
+  return localUser?.id ?? null;
+}
+
 async function upsertMember(p: SyncMemberPayload) {
   const [org, user] = await Promise.all([
     prisma.organization.findUnique({
@@ -176,7 +189,9 @@ async function upsertMember(p: SyncMemberPayload) {
       select: { id: true },
     }),
   ]);
-  if (!org || !user) {
+  // Usuário com outro id no NERP: o membro entra ligado ao usuário local de mesmo e-mail.
+  const localUserId = user?.id ?? (await findLocalUserIdByEmail(p.userEmail));
+  if (!org || !localUserId) {
     return NextResponse.json(
       { error: "prerequisite_missing", retryable: true },
       { status: 409 },
@@ -187,7 +202,7 @@ async function upsertMember(p: SyncMemberPayload) {
     where: {
       organizationId_userId: {
         organizationId: p.organizationId,
-        userId: p.userId,
+        userId: localUserId,
       },
     },
     select: { id: true },
@@ -201,7 +216,7 @@ async function upsertMember(p: SyncMemberPayload) {
 
   const data = {
     organizationId: p.organizationId,
-    userId: p.userId,
+    userId: localUserId,
     role: p.role,
     createdAt: new Date(p.createdAt),
   };
