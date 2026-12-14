@@ -18,6 +18,7 @@ import {
   resolveLayout,
   roomAt,
   spawnPoint,
+  hasArrivalPortal,
   gateInside,
   nearestGate,
   type Obstacle,
@@ -880,8 +881,10 @@ export class StationEngine {
       remote.hasPosition = true;
       remote.room = roomAt(this.layout, remote.position.x, remote.position.z);
     }
-    // Chega pelo portal: aparece quando o cilindro termina de subir (RF-9).
-    if (isFirstPosition) {
+    // Chega pelo portal: aparece quando o cilindro termina de subir (RF-9). Sem Portal, entra a pé pela porta.
+    if (isFirstPosition && !hasArrivalPortal(this.layout)) {
+      remote.hasArrived = true;
+    } else if (isFirstPosition) {
       this.portals.open(remote.position.x, remote.position.z, {
         onOpen: () => {
           remote.hasArrived = true;

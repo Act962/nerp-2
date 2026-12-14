@@ -278,9 +278,10 @@ export const stationRoomsSchema = z
     else if (rows.top.length > MAX_ROOMS_PER_ROW || rows.bottom.length > MAX_ROOMS_PER_ROW) {
       context.addIssue({ code: "custom", message: `No máximo ${MAX_ROOMS_PER_ROW} salas por fileira.` });
     }
-    // Todos chegam pelo Terminal: sem ele não há onde nascer; com dois, a chegada fica ambígua (RNF-2).
-    if (all.filter((room) => room.kind === "terminal").length !== 1) {
-      context.addIssue({ code: "custom", message: "A estação precisa de exatamente um Terminal de Chegada." });
+    // Com dois Terminais a chegada fica ambígua (RNF-2). Sem nenhum, a pessoa entra pela porta da primeira sala:
+    // num galpão, chegar por um portal não faz sentido.
+    if (all.filter((room) => room.kind === "terminal").length > 1) {
+      context.addIssue({ code: "custom", message: "A estação pode ter só um Portal de chegada." });
     }
     (["top", "bottom"] as const).forEach((side) => {
       if (rows.mode === "free") return;

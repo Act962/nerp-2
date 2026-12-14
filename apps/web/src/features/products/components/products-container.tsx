@@ -15,6 +15,7 @@ import { useEffect } from "react";
 import { useProducts } from "@/features/products/hooks/use-products";
 import { useCursorPagination } from "@/hooks/use-cursor-pagination";
 import { useCategory } from "@/context/category/hooks/use-categories";
+import { useProductListFilters } from "../hooks/use-product-list-filters";
 
 export function ProductsContainer() {
   const [category] = useQueryState("category");
@@ -30,6 +31,11 @@ export function ProductsContainer() {
   // Na URL, e não em estado local: o filtro do painel sobrevive ao
   // recarregar e pode ser mandado para outra pessoa.
   const [missing, setMissing] = useQueryState("missing");
+  const {
+    filter: listFilter,
+    sort,
+    activeCount: listFilterCount,
+  } = useProductListFilters();
 
   const { cursor, hasPrevious, goNext, goPrevious, reset } =
     useCursorPagination();
@@ -47,6 +53,13 @@ export function ProductsContainer() {
     dateEnd,
     search,
     missing,
+    listFilter.stock,
+    listFilter.status,
+    listFilter.image,
+    listFilter.catalog,
+    listFilter.withPromotion,
+    listFilter.branchCode,
+    sort,
     reset,
   ]);
 
@@ -58,6 +71,7 @@ export function ProductsContainer() {
   const lacuna = (missing as MissingField | null) ?? null;
   const filtrando = Boolean(
     lacuna ||
+      listFilterCount > 0 ||
       trimmedSearch ||
       categorySlugs?.length ||
       sku ||
@@ -66,12 +80,8 @@ export function ProductsContainer() {
       dateInit ||
       dateEnd,
   );
-  const {
-    data: products,
-    nextCursor,
-    hasNextPage,
-    totalCount,
-  } = useProducts({
+  // O mesmo filtro vai para a lista e para a ação em massa "todos os filtrados".
+  const activeFilter = {
     missing: lacuna ?? undefined,
     category: categorySlugs,
     sku: sku ?? undefined,
@@ -80,6 +90,16 @@ export function ProductsContainer() {
     maxValue: maxValue ?? undefined,
     dateInit: dateInit ? dayjs(dateInit).startOf("day").toDate() : undefined,
     dateEnd: dateEnd ? dayjs(dateEnd).endOf("day").toDate() : undefined,
+    ...listFilter,
+  };
+  const {
+    data: products,
+    nextCursor,
+    hasNextPage,
+    totalCount,
+  } = useProducts({
+    ...activeFilter,
+    sort,
     cursor,
     limit: 10,
   });
@@ -166,7 +186,7 @@ export function ProductsContainer() {
         // Filtro atual — enviado pra `bulkUpdate` quando o usuário escolhe
         // "aplicar em todos os N produtos filtrados". Sem isso o bulk pega
         // TODOS os produtos da org, ignorando o filtro visível.
-        activeFilter={{ categorySlugs, search: trimmedSearch }}
+        activeFilter={activeFilter}
       />
     </div>
   );

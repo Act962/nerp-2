@@ -46,6 +46,8 @@ import { toast } from "sonner";
 import { useBulkUpdateProducts } from "@/features/products/hooks/use-products";
 import { ReajustarPrecoDialog } from "./reajustar-preco-dialog";
 import { FilterProducts } from "./filters";
+import { ProductSortSelect } from "./product-sort-select";
+import type { ProductListFilter } from "@/features/products/server/product-list-where";
 import { currencyFormatter } from "@/utils/currency-formatter";
 import { CalendarFilter } from "./filter-calendar";
 import Image from "next/image";
@@ -90,10 +92,7 @@ interface ProductTableProps {
   onSearchChange?: (value: string) => void;
   // Filtro atual — enviado ao bulk quando aplica em todos, para o server
   // atualizar apenas o mesmo escopo que o usuário está vendo.
-  activeFilter?: {
-    categorySlugs?: string[];
-    search?: string;
-  };
+  activeFilter?: ProductListFilter;
 }
 
 function getStockStatus(current: number, min: number) {
@@ -207,7 +206,7 @@ export function ProductsTable({
       ? {
           all: true as const,
           filter: {
-            categorySlugs: activeFilter?.categorySlugs,
+            ...activeFilter,
             // Prioriza a busca local (input desta tabela) sobre o filtro do
             // container — os dois casam com o que está sendo mostrado.
             search: searchTerm.trim() || activeFilter?.search || undefined,
@@ -259,6 +258,7 @@ export function ProductsTable({
           {/* Os dois secundários dividem UMA linha no celular. Soltos, viravam
               duas faixas cheias e comiam altura sem ganhar nada. */}
           <div className="flex items-center gap-2 sm:contents">
+            <ProductSortSelect />
             <CalendarFilter>
               <span className="hidden sm:block">Calendário</span>
             </CalendarFilter>

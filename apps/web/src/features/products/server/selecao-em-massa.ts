@@ -1,5 +1,10 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
+import {
+  type ProductListFilter,
+  productListFilterShape,
+  productListWhere,
+} from "./product-list-where";
 
 /**
  * "Quais produtos" das ações em massa da tabela: os marcados (`productIds`) ou
@@ -9,10 +14,11 @@ import type { Prisma } from "@/generated/prisma/client";
 export const selecaoEmMassaShape = {
   productIds: z.array(z.string()).optional(),
   all: z.boolean().optional(),
+  // O mesmo filtro da lista: "todos os filtrados" pega exatamente o que a tela mostra.
   filter: z
     .object({
+      ...productListFilterShape,
       categorySlugs: z.array(z.string()).optional(),
-      search: z.string().optional(),
     })
     .optional(),
 };
@@ -28,26 +34,15 @@ export function whereDaSelecao(
   selecao: {
     productIds?: string[];
     all?: boolean;
-    filter?: { categorySlugs?: string[]; search?: string };
+    filter?: ProductListFilter & { categorySlugs?: string[] };
   },
 ): Prisma.ProductWhereInput {
   if (selecao.productIds && selecao.productIds.length > 0 && !selecao.all) {
     return { organizationId, id: { in: selecao.productIds } };
   }
-  const filter = selecao.filter ?? {};
-  return {
-    organizationId,
-    ...(filter.categorySlugs && filter.categorySlugs.length > 0
-      ? { category: { slug: { in: filter.categorySlugs } } }
-      : {}),
-    ...(filter.search
-      ? {
-          OR: [
-            { name: { contains: filter.search, mode: "insensitive" as const } },
-            { sku: { contains: filter.search, mode: "insensitive" as const } },
-            { barcode: { contains: filter.search } },
-          ],
-        }
-      : {}),
-  };
+  const { categorySlugs, ...filter } = selecao.filter ?? {};
+  return productListWhere(organizationId, {
+    ...filter,
+    category: filter.category ?? categorySlugs,
+  });
 }

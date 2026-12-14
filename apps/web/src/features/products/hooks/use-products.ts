@@ -1,4 +1,6 @@
 import type { MissingField } from "@/features/products/lib/missing-filters";
+import type { ProductSortKey } from "@/features/products/lib/product-list-options";
+import type { ProductListFilter } from "@/features/products/server/product-list-where";
 import { orpc } from "@/lib/orpc";
 import {
   keepPreviousData,
@@ -22,6 +24,13 @@ interface UseProductsProps {
   limit?: number;
   /** Lacuna de cadastro vinda dos cards do painel. */
   missing?: MissingField;
+  stock?: ProductListFilter["stock"];
+  status?: ProductListFilter["status"];
+  image?: ProductListFilter["image"];
+  withPromotion?: boolean;
+  catalog?: ProductListFilter["catalog"];
+  branchCode?: string;
+  sort?: ProductSortKey;
 }
 
 export function useProducts({
@@ -36,6 +45,13 @@ export function useProducts({
   dateInit,
   dateEnd,
   missing,
+  stock,
+  status,
+  image,
+  withPromotion,
+  catalog,
+  branchCode,
+  sort,
 }: UseProductsProps) {
   const { data, isLoading } = useQuery(
     orpc.products.list.queryOptions({
@@ -51,6 +67,13 @@ export function useProducts({
         cursor,
         limit,
         missing,
+        stock,
+        status,
+        image,
+        withPromotion,
+        catalog,
+        branchCode,
+        sort,
       },
       // Mantém os resultados anteriores durante o refetch (busca por
       // digitação): a grade não pisca a cada tecla.

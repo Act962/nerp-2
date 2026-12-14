@@ -43,6 +43,70 @@ import {
   formatCurrencyInput,
   parseCurrencyPenny,
 } from "@/utils/currency-formatter";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { useErpSyncStatus } from "@/features/erp-sync/hooks/use-erp-sync";
+import { useProductListFilters } from "../hooks/use-product-list-filters";
+import {
+  isOption,
+  PRODUCT_CATALOG_FILTER_LABEL,
+  PRODUCT_CATALOG_FILTERS,
+  PRODUCT_IMAGE_FILTER_LABEL,
+  PRODUCT_IMAGE_FILTERS,
+  PRODUCT_STATUS_FILTER_LABEL,
+  PRODUCT_STATUS_FILTERS,
+  PRODUCT_STOCK_FILTER_LABEL,
+  PRODUCT_STOCK_FILTERS,
+} from "../lib/product-list-options";
+
+// Valor do "Todos" nos seletores: o Select não aceita valor vazio.
+const ANY_OPTION = "todos";
+
+function OptionSelect<Option extends string>({
+  id,
+  label,
+  options,
+  labels,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  options: readonly Option[];
+  labels: Record<Option, string>;
+  value: Option | undefined;
+  onChange: (value: Option | undefined) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Select
+        value={value ?? ANY_OPTION}
+        onValueChange={(next) =>
+          onChange(isOption(options, next) ? next : undefined)
+        }
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ANY_OPTION}>Todos</SelectItem>
+          {options.map((option) => (
+            <SelectItem key={option} value={option}>
+              {labels[option]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
 
 interface FilterProductsProps {
   categories: Categories[];
@@ -54,6 +118,12 @@ const formFilterSchema = z
     sku: z.string().optional(),
     minValue: z.string().optional(),
     maxValue: z.string().optional(),
+    stock: z.enum(PRODUCT_STOCK_FILTERS).optional(),
+    status: z.enum(PRODUCT_STATUS_FILTERS).optional(),
+    image: z.enum(PRODUCT_IMAGE_FILTERS).optional(),
+    catalog: z.enum(PRODUCT_CATALOG_FILTERS).optional(),
+    withPromotion: z.boolean().optional(),
+    branchCode: z.string().optional(),
   })
   .refine((data) => {
     if (data.minValue && data.maxValue) {
@@ -67,6 +137,10 @@ export function FilterProducts({ categories }: FilterProductsProps) {
   const [sku, setSku] = useQueryState("sku");
   const [minValue, setMinValue] = useQueryState("min_value");
   const [maxValue, setMaxValue] = useQueryState("max_value");
+
+  const listFilters = useProductListFilters();
+  const { data: erpStatus } = useErpSyncStatus();
+  const stockBranches = erpStatus?.configured ? erpStatus.stockBranches : [];
 
   const [openProduct, setOpenProduct] = useState(false);
   const [modalOpen, setModalIsOpen] = useState(false);
@@ -84,8 +158,15 @@ export function FilterProducts({ categories }: FilterProductsProps) {
       sku: sku ?? undefined,
       minValue: minValue ?? undefined,
       maxValue: maxValue ?? undefined,
+      ...listFilters.filter,
     },
   });
+
+  const activeFilterCount =
+    listFilters.activeCount +
+    (selectedCategories.length > 0 ? 1 : 0) +
+    (sku ? 1 : 0) +
+    (minValue || maxValue ? 1 : 0);
 
   const handleApplyFilters = () => {
     // Aplica categorias
@@ -102,6 +183,14 @@ export function FilterProducts({ categories }: FilterProductsProps) {
     setSku(form.getValues("sku") || null);
     setMinValue(parseCurrencyPenny(form.getValues("minValue")) || null);
     setMaxValue(parseCurrencyPenny(form.getValues("maxValue")) || null);
+    listFilters.applyFilter({
+      stock: form.getValues("stock"),
+      status: form.getValues("status"),
+      image: form.getValues("image"),
+      catalog: form.getValues("catalog"),
+      withPromotion: form.getValues("withPromotion"),
+      branchCode: form.getValues("branchCode"),
+    });
 
     setModalIsOpen(false);
   };
@@ -112,7 +201,14 @@ export function FilterProducts({ categories }: FilterProductsProps) {
       sku: "",
       minValue: "",
       maxValue: "",
+      stock: undefined,
+      status: undefined,
+      image: undefined,
+      catalog: undefined,
+      withPromotion: false,
+      branchCode: undefined,
     });
+    listFilters.applyFilter({});
     setCategory(null);
     setSku(null);
     setMinValue(null);
@@ -124,11 +220,16 @@ export function FilterProducts({ categories }: FilterProductsProps) {
   return (
     <Sheet open={modalOpen} onOpenChange={setModalIsOpen}>
       <SheetTrigger asChild>
-        <Button variant="outline">
+        <Button variant="outline" aria-label="Filtros">
           <Filter className="size-4" />
+          {activeFilterCount > 0 && (
+            <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+              {activeFilterCount}
+            </span>
+          )}
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full px-4">
+      <SheetContent className="w-full overflow-y-auto px-4">
         <SheetHeader>
           <SheetTitle>Filtros</SheetTitle>
           <SheetDescription>Filtre seus produtos aqui</SheetDescription>
@@ -291,6 +392,113 @@ export function FilterProducts({ categories }: FilterProductsProps) {
             />
           </div>
         </div>
+
+        <Controller
+          name="stock"
+          control={form.control}
+          render={({ field }) => (
+            <OptionSelect
+              id="stock"
+              label="Estoque"
+              options={PRODUCT_STOCK_FILTERS}
+              labels={PRODUCT_STOCK_FILTER_LABEL}
+              value={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+
+        {stockBranches.length > 0 && (
+          <Controller
+            name="branchCode"
+            control={form.control}
+            render={({ field }) => (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="branchCode">Com estoque na filial</Label>
+                <Select
+                  value={field.value || ANY_OPTION}
+                  onValueChange={(next) =>
+                    field.onChange(next === ANY_OPTION ? undefined : next)
+                  }
+                >
+                  <SelectTrigger id="branchCode" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ANY_OPTION}>Qualquer filial</SelectItem>
+                    {stockBranches.map((branch) => (
+                      <SelectItem key={branch.code} value={branch.code}>
+                        Filial {branch.code}
+                        {branch.name ? ` · ${branch.name}` : ""} (
+                        {branch.productsWithStock})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          />
+        )}
+
+        <Controller
+          name="status"
+          control={form.control}
+          render={({ field }) => (
+            <OptionSelect
+              id="status"
+              label="Situação"
+              options={PRODUCT_STATUS_FILTERS}
+              labels={PRODUCT_STATUS_FILTER_LABEL}
+              value={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+
+        <Controller
+          name="image"
+          control={form.control}
+          render={({ field }) => (
+            <OptionSelect
+              id="image"
+              label="Foto"
+              options={PRODUCT_IMAGE_FILTERS}
+              labels={PRODUCT_IMAGE_FILTER_LABEL}
+              value={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+
+        <Controller
+          name="catalog"
+          control={form.control}
+          render={({ field }) => (
+            <OptionSelect
+              id="catalog"
+              label="Catálogo online"
+              options={PRODUCT_CATALOG_FILTERS}
+              labels={PRODUCT_CATALOG_FILTER_LABEL}
+              value={field.value}
+              onChange={field.onChange}
+            />
+          )}
+        />
+
+        <Controller
+          name="withPromotion"
+          control={form.control}
+          render={({ field }) => (
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="withPromotion">Só em promoção</Label>
+              <Switch
+                id="withPromotion"
+                checked={!!field.value}
+                onCheckedChange={field.onChange}
+              />
+            </div>
+          )}
+        />
 
         <SheetFooter>
           <Button type="submit" onClick={handleApplyFilters}>
