@@ -27,6 +27,7 @@ type MovementKind =
   | "SANGRIA"
   | "VENDA"
   | "FECHAMENTO"
+  | "ESTORNO"
   | "CANCELAMENTO";
 
 type TimelineItem = {
@@ -51,6 +52,11 @@ const KIND_META: Record<
   VENDA: { label: "Venda", sign: "+", amountClass: "text-emerald-600" },
   SANGRIA: { label: "Sangria", sign: "−", amountClass: "text-destructive" },
   FECHAMENTO: { label: "Fechamento", sign: null, amountClass: "" },
+  ESTORNO: {
+    label: "Venda cancelada",
+    sign: "−",
+    amountClass: "text-destructive",
+  },
   CANCELAMENTO: {
     label: "Cancelamento",
     sign: null,
@@ -113,7 +119,9 @@ export function SessionMovementsDialog({
       detail:
         movement.type === "VENDA" && movement.paymentMethod
           ? movement.paymentMethod
-          : movement.description,
+          : movement.type === "ESTORNO" && movement.paymentMethod
+            ? `${movement.description ?? ""} · ${movement.paymentMethod}`
+            : movement.description,
     })),
     ...(data?.cancellations ?? []).map((cancellation) => ({
       id: cancellation.id,

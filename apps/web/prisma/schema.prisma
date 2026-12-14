@@ -37,6 +37,7 @@ model User {
   // Auditoria de ações no ERP
   createdProducts          Product[]                 @relation("CreatedProducts")
   createdSales             Sale[]                    @relation("CreatedSales")
+  cancelledSales           Sale[]                    @relation("CancelledSales")
   openedCashSessions       CashSession[]             @relation("OpenedCashSessions")
   closedCashSessions       CashSession[]             @relation("ClosedCashSessions")
   createdCashMovements     CashMovement[]            @relation("CreatedCashMovements")
@@ -1614,6 +1615,10 @@ model Sale {
   updatedAt         DateTime        @updatedAt
   completedAt       DateTime?
   cancelledAt       DateTime?
+  // Quem cancelou e por quê. Venda cancelada não some: fica no histórico com
+  // estes dois campos e o `cancelledAt`.
+  cancelledById      String?  @map("cancelled_by_id")
+  cancellationReason String?  @map("cancellation_reason") @db.Text
   createdById       String?
   // Pedido do Catálogo no modo ORBITA: o que o Órbita devolveu ao receber o
   // pedido. `orbitaSyncedAt` preenchido = já entregue (a entrega é idempotente).
@@ -1636,6 +1641,7 @@ model Sale {
   organization      Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   customer          Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   createdBy         User?           @relation("CreatedSales", fields: [createdById], references: [id])
+  cancelledBy       User?           @relation("CancelledSales", fields: [cancelledById], references: [id], onDelete: SetNull)
   cashSession       CashSession?    @relation(fields: [cashSessionId], references: [id], onDelete: SetNull)
   priceList         PriceList?      @relation(fields: [priceListId], references: [id], onDelete: SetNull)
   items             SaleItem[]
@@ -1726,6 +1732,7 @@ enum CashMovementType {
   SANGRIA
   VENDA
   FECHAMENTO
+  ESTORNO // venda cancelada: devolve o valor de uma forma (DINHEIRO sai da gaveta)
 }
 
 model CashSession {

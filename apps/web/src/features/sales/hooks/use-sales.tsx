@@ -4,6 +4,7 @@ import {
   useMutation,
   usePrefetchQuery,
   useQuery,
+  useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -81,6 +82,22 @@ export const useMutationCreateSale = () => {
     }),
   );
 };
+
+// Cancelar uma venda concluída: devolve estoque, estorna no caixa e cancela o
+// lançamento no Financeiro. A lista, o detalhe e o caixa são recarregados.
+export function useCancelSale() {
+  const queryClient = useQueryClient();
+  return useMutation(
+    orpc.sales.cancel.mutationOptions({
+      onSuccess: ({ saleNumber }) => {
+        toast.success(`Venda #${saleNumber} cancelada`);
+        queryClient.invalidateQueries({ queryKey: orpc.sales.key() });
+        queryClient.invalidateQueries({ queryKey: orpc.caixa.key() });
+      },
+      onError: (error) => toast.error(error.message),
+    }),
+  );
+}
 
 interface useQuerySaleProps {
   saleId: string;

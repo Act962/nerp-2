@@ -47,6 +47,7 @@ import { statusConfig } from "@/utils/status-sales-config";
 import { currencyFormatter } from "@/utils/currency-formatter";
 import { SaleDetailsDialog } from "./sale-details";
 import { CustomerHistoryDialog } from "./customer-history-dialog";
+import { CancelSaleDialog, type SaleToCancel } from "./cancel-sale-dialog";
 
 const paymentMethodLabels: Record<string, string> = {
   PIX: "PIX",
@@ -70,6 +71,7 @@ export function SalesPage() {
     id: string;
     name: string;
   } | null>(null);
+  const [saleToCancel, setSaleToCancel] = useState<SaleToCancel | null>(null);
 
   const { data, isLoadingSales } = useQuerySales({
     period: periodo,
@@ -260,7 +262,17 @@ export function SalesPage() {
                                   Imprimir nota
                                 </DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem className="text-destructive">
+                                <DropdownMenuItem
+                                  className="text-destructive"
+                                  disabled={sale.status !== "COMPLETED"}
+                                  onClick={() =>
+                                    setSaleToCancel({
+                                      id: sale.id,
+                                      saleNumber: sale.saleNumber,
+                                      total: sale.total,
+                                    })
+                                  }
+                                >
                                   <XCircle className="h-4 w-4 mr-2" />
                                   Cancelar venda
                                 </DropdownMenuItem>
@@ -303,6 +315,12 @@ export function SalesPage() {
           if (!next) setHistoryCustomer(null);
         }}
         customer={historyCustomer}
+      />
+      <CancelSaleDialog
+        sale={saleToCancel}
+        onOpenChange={(next) => {
+          if (!next) setSaleToCancel(null);
+        }}
       />
     </div>
   );

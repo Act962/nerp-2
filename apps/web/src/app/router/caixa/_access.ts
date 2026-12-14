@@ -16,7 +16,13 @@ export async function getCaixaMember(
 }
 
 export type CaixaMovementLite = {
-  type: "ABERTURA" | "SUPRIMENTO" | "SANGRIA" | "VENDA" | "FECHAMENTO";
+  type:
+    | "ABERTURA"
+    | "SUPRIMENTO"
+    | "SANGRIA"
+    | "VENDA"
+    | "FECHAMENTO"
+    | "ESTORNO";
   amount: number;
   paymentMethod: string | null;
 };
@@ -38,6 +44,10 @@ export function summarizeSession(
     else if (movement.type === "VENDA") {
       salesTotal += movement.amount;
       if (movement.paymentMethod === "DINHEIRO") salesCash += movement.amount;
+    } else if (movement.type === "ESTORNO") {
+      // Venda cancelada: sai do total e, se foi em dinheiro, da gaveta.
+      salesTotal -= movement.amount;
+      if (movement.paymentMethod === "DINHEIRO") salesCash -= movement.amount;
     }
   }
   const expectedCash = openingBalance + suprimentos + salesCash - sangrias;

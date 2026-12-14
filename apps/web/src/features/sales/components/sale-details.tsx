@@ -93,6 +93,12 @@ export function SaleDetailsDialog({
                     <span>{formatDate(sale.cancelledAt)}</span>
                   </div>
                 )}
+                {sale.cancelledByName && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Cancelada por</span>
+                    <span>{sale.cancelledByName}</span>
+                  </div>
+                )}
               </div>
             </div>
 

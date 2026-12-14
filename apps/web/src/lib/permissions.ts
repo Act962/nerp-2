@@ -256,7 +256,7 @@ export const ACTION_PERMISSIONS = [
   },
   {
     key: "autorizar-cancelamento",
-    label: "Autorizar cancelamento/remoção de item no PDV",
+    label: "Autorizar cancelamento de item e de venda",
   },
   {
     // Sem esta ação, quem tem a página "Catálogo Promocional" abre e só

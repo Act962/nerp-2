@@ -53,6 +53,7 @@ export const getSale = base
       authorizedAt: z.date().optional(),
       cancelledAt: z.date().optional(),
       cancellationReason: z.string().optional(),
+      cancelledByName: z.string().optional(),
       xmlUrl: z.string().optional(),
       createdAt: z.date(),
       pdfUrl: z.string().optional(),
@@ -77,6 +78,7 @@ export const getSale = base
           },
         },
         customer: true,
+        cancelledBy: { select: { name: true } },
       },
     });
     if (!sale) throw errors.NOT_FOUND({ message: "Venda não encontrada" });
@@ -100,8 +102,9 @@ export const getSale = base
       icms: undefined,
       issuedAt: undefined,
       authorizedAt: undefined,
-      cancelledAt: undefined,
-      cancellationReason: undefined,
+      cancelledAt: sale.cancelledAt ?? undefined,
+      cancellationReason: sale.cancellationReason ?? undefined,
+      cancelledByName: sale.cancelledBy?.name ?? undefined,
       xmlUrl: undefined,
       createdAt: sale.createdAt,
       pdfUrl: undefined,
