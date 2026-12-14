@@ -131,6 +131,21 @@ async function loadCategoryDiscounts(
   }));
 }
 
+/** Desconto da tabela inteira, ou null. */
+async function loadListDiscountPercent(
+  client: PrismaClient,
+  organizationId: string,
+  priceListId: string,
+): Promise<number | null> {
+  const list = await client.priceList.findFirst({
+    where: { id: priceListId, organizationId },
+    select: { discountPercent: true },
+  });
+  return list?.discountPercent === null || list?.discountPercent === undefined
+    ? null
+    : Number(list.discountPercent);
+}
+
 export async function resolvePrice(
   args: ResolvePriceArgs,
 ): Promise<ResolvedPrice> {
@@ -178,8 +193,18 @@ export async function resolvePrice(
   const categoryDiscounts = tier
     ? []
     : await loadCategoryDiscounts(client, organizationId, priceListId, now);
+  const listDiscountPercent = tier
+    ? null
+    : await loadListDiscountPercent(client, organizationId, priceListId);
 
-  return decide({ pricing, tier, categoryDiscounts, priceListId, now });
+  return decide({
+    pricing,
+    tier,
+    categoryDiscounts,
+    listDiscountPercent,
+    priceListId,
+    now,
+  });
 }
 
 export interface ResolveManyItem {
@@ -217,6 +242,9 @@ export async function resolveManyPrices(args: {
   const categoryDiscounts = priceListId
     ? await loadCategoryDiscounts(client, args.organizationId, priceListId, now)
     : [];
+  const listDiscountPercent = priceListId
+    ? await loadListDiscountPercent(client, args.organizationId, priceListId)
+    : null;
 
   // Faixas de todos os produtos numa consulta só (antes era uma por item: 276 produtos = ~19 s na Loja 3D).
   const tiersByProduct = new Map<
@@ -271,7 +299,14 @@ export async function resolveManyPrices(args: {
       : null;
 
     results.push({
-      ...decide({ pricing, tier, categoryDiscounts, priceListId, now }),
+      ...decide({
+        pricing,
+        tier,
+        categoryDiscounts,
+        listDiscountPercent,
+        priceListId,
+        now,
+      }),
       productId: item.productId,
       quantity: item.quantity,
     });

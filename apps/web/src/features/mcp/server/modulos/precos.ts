@@ -328,6 +328,7 @@ const simularPreco = ferramenta({
       "tier-percent": "desconto da tabela",
       "product-discount": "desconto do produto",
       "category-discount": "desconto da categoria",
+      "list-discount": "desconto da tabela inteira",
       product: "preço de venda",
     } as const;
     return {

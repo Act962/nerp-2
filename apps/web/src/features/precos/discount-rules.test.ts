@@ -181,3 +181,47 @@ describe("arredondamento", () => {
     expect(result.unitPrice).toBe(6.69);
   });
 });
+
+describe("desconto da tabela inteira", () => {
+  const comTabela = (
+    pricing: ProductPricing,
+    listDiscountPercent: number | null,
+    tier: Parameters<typeof decide>[0]["tier"] = null,
+    categoryDiscounts: CategoryDiscount[] = [],
+  ) =>
+    decide({
+      pricing,
+      tier,
+      categoryDiscounts,
+      listDiscountPercent,
+      priceListId: "pl-especie",
+      now: NOW,
+    });
+
+  it("vale para o produto sem preço próprio na tabela", () => {
+    const result = comTabela(alface({ salePrice: 67 }), 10.7);
+    expect(result.unitPrice).toBe(59.83);
+    expect(result.resolvedFrom).toBe("list-discount");
+    expect(result.appliedDiscountPercent).toBe(10.7);
+  });
+
+  it("preço próprio do produto na tabela vence o %", () => {
+    const result = comTabela(alface({ salePrice: 10 }), 10.7, {
+      pricingMode: "FIXED",
+      unitPrice: 10,
+      percentDiscount: null,
+    });
+    expect(result.unitPrice).toBe(10);
+    expect(result.resolvedFrom).toBe("tier-fixed");
+  });
+
+  it("desconto da categoria, mais específico, vence o da tabela", () => {
+    const result = comTabela(alface(), 10.7, null, [HORTIFRUTI_20]);
+    expect(result.resolvedFrom).toBe("category-discount");
+  });
+
+  it("sem % na tabela fica o preço de venda", () => {
+    expect(comTabela(alface(), null).resolvedFrom).toBe("product");
+    expect(comTabela(alface(), 0).resolvedFrom).toBe("product");
+  });
+});

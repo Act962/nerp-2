@@ -17,6 +17,8 @@ export const updatePriceList = base
       isDefault: z.boolean().optional(),
       isActive: z.boolean().optional(),
       paymentMethods: z.array(z.enum(PaymentMethod)).optional(),
+      // Desconto da tabela inteira. null apaga.
+      discountPercent: z.number().min(0).max(99).nullable().optional(),
     }),
   )
   .output(z.object({ id: z.string() }))
@@ -66,6 +68,7 @@ export const updatePriceList = base
           isDefault: input.isDefault,
           isActive: input.isActive,
           paymentMethods,
+          discountPercent: input.discountPercent,
         },
       });
     });

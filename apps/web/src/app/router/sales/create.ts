@@ -5,7 +5,15 @@ import { PaymentMethod, SaleStatus } from "@/generated/prisma/enums";
 import prisma from "@/lib/db";
 import { resolveManyPrices } from "@/features/precos/server/resolve-price";
 import { resolveSalePriceListId } from "@/features/precos/server/sale-price-list";
-import { pricingMethodFromPayments } from "@/features/precos/payment-pricing";
+import {
+  PAYMENT_METHOD_LABELS,
+  pricingMethodFromPayments,
+} from "@/features/precos/payment-pricing";
+import {
+  mixedRemaining,
+  mixedTolerance,
+  tableDiscountPercent,
+} from "@/features/precos/mixed-payment-discount";
 import { createSaleFinanceEntries } from "@/features/financeiro/server/sale-entries";
 import { applySaleStockOut } from "@/features/sales/server/stock-out";
 import { round2 } from "@/utils/pricing";
@@ -41,6 +49,11 @@ export const createSale = base
           z.object({
             method: z.enum(PaymentMethod),
             amount: z.number().positive(),
+            /**
+             * Só no misto: desconto da tabela desta forma sobre a parte paga
+             * nela. O operador pode baixar, nunca passar do da tabela.
+             */
+            discountPercent: z.number().min(0).max(99).optional(),
           }),
         )
         .min(1),
@@ -146,7 +159,7 @@ export const createSale = base
     // servidor sabe o subtotal de verdade. `Sale.discount` é coluna de dinheiro
     // (`Decimal(10,2)`) — gravar um percentual nela seria um valor mentiroso no
     // histórico e no financeiro.
-    const discountAmount = Math.min(
+    let discountAmount = Math.min(
       Math.max(
         0,
         round2(
@@ -161,22 +174,68 @@ export const createSale = base
     // Enquanto o PDV não re-resolve preços ao vivo (spec futura), o valor
     // exibido no balcão pode divergir do que grava; o snapshot no `SaleItem`
     // sempre reflete o que o server calculou.
-    const computedTotal = round2(computedSubtotal - discountAmount);
+    let computedTotal = round2(computedSubtotal - discountAmount);
     // Silencia unused-var do map (mantido pro caso de debug futuro).
     void resolvedPriceByProduct;
 
-    // A soma das formas de pagamento tem de bater com o total resolvido no
-    // server (tolerância de 1 centavo pra arredondamento). Quando o cliente
-    // usa tabela de atacado/etc., o `computedTotal` pode diferir do que o
-    // PDV mostrou; é responsabilidade do UI recalcular antes de fechar.
-    const paidTotal = input.payments.reduce(
-      (sum, payment) => sum + payment.amount,
-      0,
+    const paidTotal = round2(
+      input.payments.reduce((sum, payment) => sum + payment.amount, 0),
     );
-    if (Math.abs(paidTotal - computedTotal) > 0.01)
+    const isMixed = pricingMethodFromPayments(input.payments) === null;
+    const discountedParts = isMixed
+      ? input.payments.filter((payment) => (payment.discountPercent ?? 0) > 0)
+      : [];
+
+    if (discountedParts.length > 0) {
+      // Misto com desconto por forma: cada percentual é conferido contra a
+      // tabela da forma sobre ESTE carrinho, e a conta tem de fechar com cada
+      // parte cobrindo o valor pago acrescido do próprio desconto.
+      for (const part of discountedParts) {
+        const methodListId = await resolveSalePriceListId({
+          organizationId: orgId,
+          priceListId: input.priceListId,
+          customerId: input.customerId,
+          paymentMethod: part.method,
+        });
+        let maxPercent = 0;
+        if (methodListId && methodListId !== effectivePriceListId) {
+          const methodPrices = await resolveManyPrices({
+            organizationId: orgId,
+            priceListId: methodListId,
+            items: input.items.map((i) => ({
+              productId: i.productId,
+              quantity: i.quantity,
+            })),
+          });
+          const methodSubtotal = input.items.reduce(
+            (sum, item, i) =>
+              sum + (methodPrices[i]?.unitPrice ?? 0) * item.quantity,
+            0,
+          );
+          maxPercent = tableDiscountPercent(computedSubtotal, methodSubtotal);
+        }
+        if ((part.discountPercent ?? 0) > maxPercent + 0.01)
+          throw errors.BAD_REQUEST({
+            message: `O desconto de ${(part.discountPercent ?? 0).toLocaleString("pt-BR")}% em ${PAYMENT_METHOD_LABELS[part.method]} passa do da tabela (${maxPercent.toLocaleString("pt-BR")}%).`,
+          });
+      }
+      const remaining = mixedRemaining(computedTotal, input.payments);
+      if (Math.abs(remaining) > mixedTolerance(input.payments.length))
+        throw errors.BAD_REQUEST({
+          message: `Os pagamentos com desconto não fecham a conta: falta R$ ${remaining.toFixed(2)}.`,
+        });
+      // O que foi pago é o total da venda; a diferença é desconto.
+      discountAmount = round2(discountAmount + computedTotal - paidTotal);
+      computedTotal = paidTotal;
+    } else if (Math.abs(paidTotal - computedTotal) > 0.01) {
+      // A soma das formas de pagamento tem de bater com o total resolvido no
+      // server (tolerância de 1 centavo pra arredondamento). Quando o cliente
+      // usa tabela de atacado/etc., o `computedTotal` pode diferir do que o
+      // PDV mostrou; é responsabilidade do UI recalcular antes de fechar.
       throw errors.BAD_REQUEST({
         message: `A soma dos pagamentos (R$ ${paidTotal.toFixed(2)}) deve bater com o total resolvido pela tabela de preço (R$ ${computedTotal.toFixed(2)}).`,
       });
+    }
     const dominantMethod = [...input.payments].sort(
       (a, b) => b.amount - a.amount,
     )[0].method;

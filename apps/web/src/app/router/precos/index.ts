@@ -9,6 +9,7 @@ import { resolveManyPricesProcedure } from "./resolve-many";
 import { listCategoryDiscounts } from "./list-category-discounts";
 import { setCategoryDiscount } from "./set-category-discount";
 import { deleteCategoryDiscount } from "./delete-category-discount";
+import { clearOwnPrices } from "./clear-own-prices";
 
 export const precosRoutes = {
   list: listPriceLists,
@@ -22,4 +23,5 @@ export const precosRoutes = {
   listCategoryDiscounts,
   setCategoryDiscount,
   deleteCategoryDiscount,
+  clearOwnPrices,
 };

@@ -31,8 +31,19 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PaymentMethod } from "@/generated/prisma/enums";
+import {
+  amountToCover,
+  coveredByPayment,
+  mixedRemaining,
+  mixedTolerance,
+} from "@/features/precos/mixed-payment-discount";
 
-export type SalePaymentInput = { method: PaymentMethod; amount: number };
+export type SalePaymentInput = {
+  method: PaymentMethod;
+  amount: number;
+  /** Só no misto: desconto da tabela da forma sobre a parte paga nela. */
+  discountPercent?: number;
+};
 
 interface PaymentDialogProps {
   open: boolean;
@@ -51,6 +62,8 @@ interface PaymentDialogProps {
   // Carrinho sendo re-precificado pela troca de forma: o total ainda vai
   // mudar, então confirmar agora seria recusado pelo servidor.
   repricing?: boolean;
+  /** % da tabela de cada forma sobre o carrinho: teto do desconto no misto. */
+  methodDiscounts?: Partial<Record<PaymentMethod, number>>;
   onConfirm: (data: {
     payments: SalePaymentInput[];
     paymentMethod: PaymentMethod;
@@ -93,6 +106,7 @@ export function PaymentDialog({
   setPaymentMethod,
   onPricingMethodChange,
   repricing = false,
+  methodDiscounts = {},
 }: PaymentDialogProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [amountPaid, setAmountPaid] = useState("");
@@ -104,21 +118,39 @@ export function PaymentDialog({
   const [amounts, setAmounts] = useState<
     Partial<Record<PaymentMethod, string>>
   >({});
+  // % digitado pelo operador; sem digitar vale o da tabela. Nunca passa dele.
+  const [percents, setPercents] = useState<
+    Partial<Record<PaymentMethod, string>>
+  >({});
+  const tablePercent = (method: PaymentMethod) => methodDiscounts[method] ?? 0;
+  const percentOf = (method: PaymentMethod) => {
+    const typed = percents[method];
+    if (typed === undefined) return tablePercent(method);
+    const parsed = Number.parseFloat(typed.replace(",", "."));
+    if (!Number.isFinite(parsed)) return 0;
+    return Math.min(Math.max(parsed, 0), tablePercent(method));
+  };
 
   const paid = Number.parseFloat(amountPaid) || 0;
   const change = paymentMethod === "DINHEIRO" ? Math.max(0, paid - total) : 0;
 
-  const mixedPayments: SalePaymentInput[] = PAYMENT_METHODS.map((method) => ({
-    method: method.id,
-    amount: Number.parseFloat(amounts[method.id] ?? "") || 0,
-  })).filter((payment) => payment.amount > 0);
+  const mixedPayments: SalePaymentInput[] = PAYMENT_METHODS.map((method) => {
+    const discountPercent = percentOf(method.id);
+    return {
+      method: method.id,
+      amount: Number.parseFloat(amounts[method.id] ?? "") || 0,
+      ...(discountPercent > 0 ? { discountPercent } : {}),
+    };
+  }).filter((payment) => payment.amount > 0);
   const mixedPaid = mixedPayments.reduce((sum, p) => sum + p.amount, 0);
-  const remaining = total - mixedPaid;
+  const remaining = mixedRemaining(total, mixedPayments);
+  const mixedDiscount = Math.max(0, total - remaining - mixedPaid);
 
   const canFinish =
     !repricing &&
     (mixed
-      ? Math.abs(remaining) < 0.01
+      ? mixedPayments.length > 0 &&
+        Math.abs(remaining) <= mixedTolerance(mixedPayments.length)
       : paymentMethod === "DINHEIRO"
         ? paid >= total
         : true);
@@ -166,6 +198,7 @@ export function PaymentDialog({
     setPrintReceipt(true);
     setMixed(false);
     setAmounts({});
+    setPercents({});
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -262,6 +295,45 @@ export function PaymentDialog({
                         <method.icon className="h-4 w-4 text-muted-foreground" />
                         {method.label}
                       </span>
+                      <div className="relative w-20 shrink-0">
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label={`Desconto em ${method.label} (%)`}
+                          title={
+                            tablePercent(method.id) > 0
+                              ? `Até ${tablePercent(method.id).toLocaleString("pt-BR")}% pela tabela`
+                              : "Sem desconto na tabela desta forma"
+                          }
+                          disabled={tablePercent(method.id) <= 0}
+                          className="pr-6 text-right"
+                          value={
+                            percents[method.id] ??
+                            String(tablePercent(method.id)).replace(".", ",")
+                          }
+                          onChange={(event) => {
+                            const text = event.target.value.trim();
+                            if (!/^\d*[.,]?\d*$/.test(text)) return;
+                            setPercents((current) => ({
+                              ...current,
+                              [method.id]: text,
+                            }));
+                          }}
+                          onBlur={() =>
+                            // Acima do teto volta para o da tabela.
+                            setPercents((current) => ({
+                              ...current,
+                              [method.id]: String(percentOf(method.id)).replace(
+                                ".",
+                                ",",
+                              ),
+                            }))
+                          }
+                        />
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                          %
+                        </span>
+                      </div>
                       <div className="relative flex-1">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
                           R$
@@ -280,6 +352,28 @@ export function PaymentDialog({
                               [method.id]: event.target.value,
                             }))
                           }
+                          // Entrar num campo vazio já traz o que falta, com o
+                          // desconto desta forma; selecionado, para trocar.
+                          onFocus={(event) => {
+                            const field = event.currentTarget;
+                            const typed =
+                              Number.parseFloat(amounts[method.id] ?? "") || 0;
+                            if (
+                              typed <= 0 &&
+                              remaining > mixedTolerance(mixedPayments.length)
+                            ) {
+                              setAmounts((current) => ({
+                                ...current,
+                                [method.id]: String(
+                                  amountToCover(
+                                    remaining,
+                                    percentOf(method.id),
+                                  ),
+                                ),
+                              }));
+                            }
+                            requestAnimationFrame(() => field.select());
+                          }}
                         />
                       </div>
                       <Button
@@ -291,10 +385,16 @@ export function PaymentDialog({
                           setAmounts((current) => {
                             const currentAmount =
                               Number.parseFloat(current[method.id] ?? "") || 0;
+                            const percent = percentOf(method.id);
+                            // Esta forma passa a cobrir o que ela já cobria
+                            // mais o que falta, já com o desconto dela.
+                            const toCover =
+                              coveredByPayment(currentAmount, percent) +
+                              remaining;
                             return {
                               ...current,
                               [method.id]: String(
-                                Number((currentAmount + remaining).toFixed(2)),
+                                amountToCover(toCover, percent),
                               ),
                             };
                           })
@@ -312,6 +412,16 @@ export function PaymentDialog({
                       {formatCurrency(mixedPaid)}
                     </span>
                   </div>
+                  {mixedDiscount >= 0.01 && (
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        Desconto por forma
+                      </span>
+                      <span className="font-medium tabular-nums text-success">
+                        − {formatCurrency(mixedDiscount)}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">
                       {remaining >= 0 ? "Falta pagar" : "Excedente"}
@@ -319,12 +429,18 @@ export function PaymentDialog({
                     <span
                       className={cn(
                         "font-semibold tabular-nums",
-                        Math.abs(remaining) < 0.01
+                        Math.abs(remaining) <=
+                          mixedTolerance(mixedPayments.length)
                           ? "text-success"
                           : "text-destructive",
                       )}
                     >
-                      {formatCurrency(Math.abs(remaining))}
+                      {formatCurrency(
+                        Math.abs(remaining) <=
+                          mixedTolerance(mixedPayments.length)
+                          ? 0
+                          : Math.abs(remaining),
+                      )}
                     </span>
                   </div>
                 </div>
